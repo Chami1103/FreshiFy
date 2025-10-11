@@ -1,441 +1,290 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  StatusBar,
-  RefreshControl,
-  TouchableOpacity,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+// app/(tabs)/Notifications.tsx
+
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { View, Text, StyleSheet, RefreshControl } from "react-native";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 import axios from "axios";
 
-const { width } = Dimensions.get("window");
-const BASE_URL = "http://192.168.8.102:5000";
+import Colors from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+import { NOTIFY_BACKEND, SENSOR_BACKEND } from "@/constants/config";
 
-type SensorRecord = {
-  No: string;
-  DateTime: string;
-  FoodType: string;
-  Status: string;
-  NH3: string;
-  R: string;
-  G: string;
-  B: string;
+
+// ---- Types ----
+type NotificationDoc = { id: string; message: string; createdAt: string };
+type HistoryItem = {
+  id?: string;
+  type: "image" | "sensor";
+  food?: string | null;
+  status?: string | null;
+  nh3?: number | null;
+  createdAt?: string | null;
 };
 
-export default function NotificationsScreen() {
-  const [history, setHistory] = useState<SensorRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+type AlertItem = {
+  id: string;
+  source: "notification" | "sensor-history" | "image-history";
+  food?: string;
+  status?: string;
+  nh3?: number | null;
+  dateISO: string;
+  raw?: string;
+};
 
-  const fetchHistory = async () => {
-    try {
-      setLoading(true);
-      const res = await axios.get<SensorRecord[]>(`${BASE_URL}/sensor-history`);
-      setHistory(res.data);
-    } catch (err) {
-      console.error("❌ Failed to fetch history:", err);
-      Alert.alert("Error", "Could not load sensor history");
-    } finally {
-      setLoading(false);
-    }
+// ---- Local Status Color Map ----
+const STATUS_COLORS = {
+  info: "#38A711",     // system notifications
+  spoiled: "#f90202ff",  // sensor alerts
+  warning: "#FACC15",  // image alerts
+} as const;
+
+// ---- Helpers ----
+const fmtLocal = (s?: string | null) => {
+  if (!s) return "-";
+  const dt = new Date(s);
+  return isNaN(dt.getTime()) ? String(s) : dt.toLocaleString();
+};
+
+const parseNotification = (doc: NotificationDoc): AlertItem => {
+  const raw = (doc?.message ?? "").toString();
+  const createdAt = doc?.createdAt ?? new Date().toISOString();
+
+  try {
+    const p = JSON.parse(raw);
+    return {
+      id: `n-${doc.id}`,
+      source: "notification",
+      food: p.food ?? p.Food,
+      status: p.status ?? p.Status,
+      nh3: p.nh3 ?? p.NH3 ?? null,
+      dateISO: p.date ?? p.DateTime ?? createdAt,
+      raw,
+    };
+  } catch {}
+
+  try {
+    const pairs = raw.split(/[;,]\s*/);
+    const kv: Record<string, string> = {};
+    pairs.forEach((q) => {
+      const [k, v] = q.split("=").map((s) => s?.trim());
+      if (k && v) kv[k.toLowerCase()] = v;
+    });
+    return {
+      id: `n-${doc.id}`,
+      source: "notification",
+      food: kv.food,
+      status: kv.status,
+      nh3: kv.nh3 ? Number(kv.nh3) : null,
+      dateISO: kv.date || createdAt,
+      raw,
+    };
+  } catch {}
+
+  return {
+    id: `n-${doc.id}`,
+    source: "notification",
+    food: raw || "Notification",
+    status: undefined,
+    nh3: null,
+    dateISO: createdAt,
+    raw,
   };
+};
+
+const parseSpoiledFromHistory = (h: HistoryItem): AlertItem | null => {
+  const status = (h.status || "").toLowerCase();
+  if (status !== "spoiled") return null;
+  return {
+    id: `h-${h.id || `${h.type}-${h.createdAt}-${h.food}`}`,
+    source: h.type === "image" ? "image-history" : "sensor-history",
+    food: h.food || (h.type === "image" ? "Unknown" : "General_Food"),
+    status: "Spoiled",
+    nh3: typeof h.nh3 === "number" ? h.nh3 : null,
+    dateISO: h.createdAt || new Date().toISOString(),
+  };
+};
+
+export default function NotificationsTab() {
+  const { onScroll, showHeader } = useHideOnScroll();
+  const scheme = useColorScheme();
+  const theme = Colors[scheme ?? "light"];
+
+  const [notifDocs, setNotifDocs] = useState<NotificationDoc[]>([]);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    setError(null);
+    try {
+      const [nRes, hRes] = await Promise.all([
+        axios.get<NotificationDoc[]>(`${NOTIFY_BACKEND.replace(/\/$/, "")}/notifications?limit=50`, { timeout: 7000 }),
+        axios.get<HistoryItem[]>(`${SENSOR_BACKEND.replace(/\/$/, "")}/history?limit=50`, { timeout: 7000 }),
+      ]);
+      setNotifDocs(Array.isArray(nRes.data) ? nRes.data : []);
+      setHistory(Array.isArray(hRes.data) ? hRes.data : []);
+    } catch (e: any) {
+      setError(e?.message || "Failed to fetch alerts");
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = setInterval(fetchAll, 15000);
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = null;
+    };
+  }, [fetchAll]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await fetchHistory();
+    await fetchAll();
     setRefreshing(false);
   };
 
-  const getStatusColor = (status: string) => {
-    if (status.toLowerCase() === "fresh") {
-      return {
-        colors: ["#10b981", "#059669"] as const,
-        textColor: "#065f46",
-        bgColor: "#d1fae5",
-        icon: "checkmark-circle",
-      };
-    } else {
-      // Spoiled or anything else default → Spoiled
-      return {
-        colors: ["#ef4444", "#dc2626"] as const,
-        textColor: "#7f1d1d",
-        bgColor: "#fee2e2",
-        icon: "alert-circle",
-      };
-    }
-  };
+  const alerts: AlertItem[] = useMemo(() => {
+    const fromNotif = notifDocs.map(parseNotification);
+    const fromHist = history.map(parseSpoiledFromHistory).filter(Boolean) as AlertItem[];
 
-  const formatDateTime = (dateTime: string) => {
-    try {
-      const date = new Date(dateTime);
-      return {
-        date: date.toLocaleDateString("en-US", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        }),
-        time: date.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      };
-    } catch {
-      return { date: dateTime, time: "" };
-    }
-  };
+    const map = new Map<string, AlertItem>();
+    [...fromNotif, ...fromHist].forEach((it) => map.set(it.id, it));
 
-  const renderSensorCard = ({ item, index }: { item: SensorRecord; index: number }) => {
-    const statusConfig = getStatusColor(item.Status);
-    const { date, time } = formatDateTime(item.DateTime);
-    const nh3Value = parseFloat(item.NH3);
+    const arr = Array.from(map.values());
+    arr.sort((a, b) => new Date(b.dateISO).getTime() - new Date(a.dateISO).getTime());
+    return arr;
+  }, [notifDocs, history]);
 
-    return (
-      <View style={[styles.cardContainer, { marginTop: index === 0 ? 0 : 12 }]}>
-        <LinearGradient colors={["#ffffff", "#f8fafc"] as const} style={styles.cardGradient}>
-          <View style={styles.cardHeader}>
-            <View style={styles.statusContainer}>
-              <LinearGradient colors={statusConfig.colors} style={styles.statusBadge}>
-                <Ionicons
-                  name={statusConfig.icon as any}
-                  size={16}
-                  color="white"
-                  style={styles.statusIcon}
-                />
-                <Text style={styles.statusText}>{item.Status}</Text>
-              </LinearGradient>
-            </View>
-            <View style={styles.dateTimeContainer}>
-              <Text style={styles.dateText}>{date}</Text>
-              <Text style={styles.timeText}>{time}</Text>
-            </View>
-          </View>
+  const AnimatedFlatList =
+    Animated.FlatList as unknown as typeof import("react-native").FlatList<AlertItem>;
 
-          <View style={styles.cardBody}>
-            <Text style={styles.foodType}>{item.FoodType}</Text>
-
-            <View style={styles.metricsContainer}>
-              <View style={styles.metricItem}>
-                <View style={styles.metricIcon}>
-                  <Ionicons name="cloud" size={18} color="#64748b" />
-                </View>
-                <View style={styles.metricContent}>
-                  <Text style={styles.metricLabel}>Ammonia Level</Text>
-                  <Text
-                    style={[
-                      styles.metricValue,
-                      {
-                        color:
-                          nh3Value > 50
-                            ? "#dc2626"
-                            : nh3Value > 25
-                            ? "#f59e0b"
-                            : "#10b981",
-                      },
-                    ]}
-                  >
-                    {item.NH3} ppm
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.metricItem}>
-                <View style={styles.metricIcon}>
-                  <Ionicons name="color-palette" size={18} color="#64748b" />
-                </View>
-                <View style={styles.metricContent}>
-                  <Text style={styles.metricLabel}>RGB Values</Text>
-                  <View style={styles.rgbContainer}>
-                    <View
-                      style={[
-                        styles.rgbDot,
-                        { backgroundColor: `rgb(${item.R}, 0, 0)` },
-                      ]}
-                    />
-                    <Text style={styles.rgbText}>{item.R}</Text>
-                    <View
-                      style={[
-                        styles.rgbDot,
-                        { backgroundColor: `rgb(0, ${item.G}, 0)` },
-                      ]}
-                    />
-                    <Text style={styles.rgbText}>{item.G}</Text>
-                    <View
-                      style={[
-                        styles.rgbDot,
-                        { backgroundColor: `rgb(0, 0, ${item.B})` },
-                      ]}
-                    />
-                    <Text style={styles.rgbText}>{item.B}</Text>
-                  </View>
-                </View>
-              </View>
-            </View>
-          </View>
-        </LinearGradient>
-      </View>
-    );
-  };
-
-  const renderHeader = () => (
-    <View style={styles.headerContainer}>
-      <LinearGradient
-        colors={["#3b82f6", "#1d4ed8"] as const}
-        style={styles.headerGradient}
-      >
-        <View style={styles.headerContent}>
-          <Ionicons name="analytics" size={28} color="white" />
-          <Text style={styles.headerTitle}>Sensor History</Text>
-          <Text style={styles.headerSubtitle}>
-            Real-time food monitoring data
-          </Text>
-        </View>
-      </LinearGradient>
-
-      <View style={styles.statsContainer}>
-        <View style={styles.statItem}>
-          <Text style={styles.statNumber}>{history.length}</Text>
-          <Text style={styles.statLabel}>Total Records</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={[styles.statNumber, { color: "#10b981" }]}>
-            {history.filter((item) => item.Status.toLowerCase() === "fresh").length}
-          </Text>
-          <Text style={styles.statLabel}>Fresh Items</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statItem}>
-          <Text style={[styles.statNumber, { color: "#ef4444" }]}>
-            {history.filter((item) => item.Status.toLowerCase() === "spoiled").length}
-          </Text>
-          <Text style={styles.statLabel}>Spoiled Items</Text>
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderEmpty = () => (
-    <View style={styles.emptyContainer}>
-      <Ionicons name="document-text-outline" size={64} color="#cbd5e1" />
-      <Text style={styles.emptyTitle}>No History Available</Text>
-      <Text style={styles.emptyText}>
-        Sensor data will appear here once available
-      </Text>
-      <TouchableOpacity style={styles.retryButton} onPress={fetchHistory}>
-        <Ionicons name="refresh" size={20} color="#3b82f6" />
-        <Text style={styles.retryText}>Retry</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  useEffect(() => {
-    fetchHistory();
-  }, []);
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 250 }),
+    transform: [{ translateY: withTiming(showHeader.value ? 0 : -80, { duration: 250 }) }],
+  }));
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#1d4ed8" />
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {/* Animated header card */}
+      <Animated.View
+        style={[
+          styles.headerCard,
+          { backgroundColor: theme.card, borderColor: theme.border },
+          headerAnimatedStyle,
+        ]}
+      >
+        
+        <Text style={[styles.headerText, { color: theme.text }]}>⚠️ Spoiled Food Alerts</Text>
+      </Animated.View>
 
-      {loading && !refreshing ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#3b82f6" />
-          <Text style={styles.loadingText}>Loading sensor data...</Text>
+      {error ? (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
+          <Text style={{ color: "#ef4444", fontWeight: "600" }}>{error}</Text>
+          <Text style={{ color: theme.subtext, marginTop: 6 }}>
+            Check {NOTIFY_BACKEND}/notifications and {SENSOR_BACKEND}/history endpoints.
+          </Text>
         </View>
-      ) : (
-        <FlatList
-          data={history}
-          keyExtractor={(item) => item.No}
-          renderItem={renderSensorCard}
-          ListHeaderComponent={renderHeader}
-          ListEmptyComponent={renderEmpty}
-          contentContainerStyle={styles.listContainer}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              colors={["#3b82f6"]}
-              tintColor="#3b82f6"
-            />
-          }
-          showsVerticalScrollIndicator={false}
-        />
-      )}
+      ) : null}
+
+      <AnimatedFlatList
+        data={alerts}
+        keyExtractor={(i) => i.id}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        renderItem={({ item }) => (
+          <View style={[styles.card, { backgroundColor: theme.card, borderColor: "#E5E7EB" }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.food, { color: theme.text }]}>{item.food || "Unknown food"}</Text>
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor:
+                      item.source === "notification"
+                        ? STATUS_COLORS.info
+                        : item.source === "sensor-history"
+                        ? STATUS_COLORS.spoiled
+                        : STATUS_COLORS.warning,
+                  },
+                ]}
+              >
+                <Text style={styles.badgeText}>
+                  {item.source === "notification"
+                    ? "System"
+                    : item.source === "sensor-history"
+                    ? "Sensor"
+                    : "Image"}
+                </Text>
+              </View>
+            </View>
+
+            {item.status && (
+              <Text style={[styles.status, { color: theme.subtext }]}>Status: {item.status}</Text>
+            )}
+            {item.nh3 != null && (
+              <Text style={[styles.status, { color: theme.subtext }]}>NH₃: {item.nh3} ppm</Text>
+            )}
+            <Text style={[styles.date, { color: theme.subtext }]}>{fmtLocal(item.dateISO)}</Text>
+            {item.raw && !item.status && (
+              <Text style={[styles.raw, { color: theme.subtext }]}>Note: {item.raw}</Text>
+            )}
+          </View>
+        )}
+        ListEmptyComponent={
+          <Text style={[styles.empty, { color: theme.subtext }]}>
+            No alerts yet. Try running a sensor check or add via POST {NOTIFY_BACKEND}/notify
+          </Text>
+        }
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
+        showsVerticalScrollIndicator={false}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#f8fafc" },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#f8fafc",
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: "#64748b",
-    fontWeight: "500",
-  },
-  listContainer: { paddingBottom: 20 },
-  headerContainer: { marginBottom: 24 },
-  headerGradient: {
-    paddingTop: StatusBar.currentHeight || 44,
-    paddingHorizontal: 20,
-    paddingBottom: 24,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-  },
-  headerContent: { alignItems: "center", paddingTop: 20 },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "white",
-    marginTop: 12,
-    textAlign: "center",
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
-    marginTop: 4,
-    textAlign: "center",
-  },
-  statsContainer: {
-    flexDirection: "row",
-    backgroundColor: "white",
-    marginHorizontal: 20,
-    marginTop: -20,
-    borderRadius: 16,
-    padding: 20,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  statItem: { flex: 1, alignItems: "center" },
-  statNumber: { fontSize: 24, fontWeight: "bold", color: "#1e293b" },
-  statLabel: { fontSize: 12, color: "#64748b", marginTop: 4, textAlign: "center" },
-  statDivider: { width: 1, backgroundColor: "#e2e8f0", marginHorizontal: 16 },
-  
-  cardContainer: {
-  width: width - 40,   // ensures cards fit nicely on screen
-  marginHorizontal: 20,
-  shadowColor: '#000',
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: 0.1,
-  shadowRadius: 8,
-  elevation: 4,
-},
+  container: { flex: 1 },
 
-  cardGradient: {
+  headerCard: {
+    padding: 16,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 8,
     borderRadius: 16,
-    padding: 20,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  cardHeader: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 16,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 3,
   },
-  statusContainer: { flex: 1 },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    alignSelf: "flex-start",
-  },
-  statusIcon: { marginRight: 6 },
-  statusText: {
-    color: "white",
-    fontSize: 12,
-    fontWeight: "bold",
-    textTransform: "uppercase",
-  },
-  dateTimeContainer: { alignItems: "flex-end" },
-  dateText: { fontSize: 14, fontWeight: "600", color: "#1e293b" },
-  timeText: { fontSize: 12, color: "#64748b", marginTop: 2 },
-  cardBody: { gap: 16 },
-  foodType: { fontSize: 20, fontWeight: "bold", color: "#1e293b", marginBottom: 4 },
-  metricsContainer: { gap: 12 },
-  metricItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f8fafc",
+  headerText: { fontSize: 20, fontWeight: "800", marginLeft: 6 },
+
+  card: {
     padding: 12,
     borderRadius: 12,
+    marginBottom: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
   },
-  metricIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#e2e8f0",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  metricContent: { flex: 1 },
-  metricLabel: {
-    fontSize: 12,
-    color: "#64748b",
-    fontWeight: "500",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-  },
-  metricValue: { fontSize: 16, fontWeight: "bold", marginTop: 2 },
-  rgbContainer: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  rgbDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  rgbText: { fontSize: 14, fontWeight: "600", color: "#374151", marginRight: 12 },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 40,
-    paddingTop: 60,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#1e293b",
-    marginTop: 16,
-    textAlign: "center",
-  },
-  emptyText: {
-    fontSize: 14,
-    color: "#64748b",
-    textAlign: "center",
-    marginTop: 8,
-    lineHeight: 20,
-  },
-  retryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#dbeafe",
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 24,
-    marginTop: 24,
-  },
-  retryText: { fontSize: 14, fontWeight: "600", color: "#3b82f6", marginLeft: 8 },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  badgeText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  food: { fontSize: 18, fontWeight: "700" },
+  status: { fontSize: 14, fontWeight: "600" },
+  date: { fontSize: 12, marginTop: 4 },
+  raw: { fontSize: 12, marginTop: 6 },
+  empty: { textAlign: "center", marginTop: 40 },
 });

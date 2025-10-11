@@ -1,12 +1,9 @@
-import React from 'react';
-
-// `useEffect` is not invoked during server rendering, meaning
-// we can use this to determine if we're on the server or not.
-export function useClientOnlyValue<S, C>(server: S, client: C): S | C {
-  const [value, setValue] = React.useState<S | C>(server);
-  React.useEffect(() => {
-    setValue(client);
-  }, [client]);
-
-  return value;
+/**
+ * Prevent hydration errors when using Expo Router + React Navigation
+ * by setting different values for client vs. server.
+ *
+ * On native apps this just returns the clientValue.
+ */
+export function useClientOnlyValue<T>(serverValue: T, clientValue: T): T {
+  return clientValue;
 }

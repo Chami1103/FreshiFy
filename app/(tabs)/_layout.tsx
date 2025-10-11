@@ -1,59 +1,102 @@
-import React from 'react';
-import FontAwesome from '@expo/vector-icons/FontAwesome';
-import { Link, Tabs } from 'expo-router';
-import { Pressable } from 'react-native';
+// app/(tabs)/_layout.tsx
+import React, { useEffect } from "react";
+import { View } from "react-native";
+import { Tabs, useNavigation } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import Animated, { interpolate, Extrapolate, useAnimatedStyle } from "react-native-reanimated";
 
-import Colors from '@/constants/Colors';
-import { useColorScheme } from '@/components/useColorScheme';
-import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import HeaderLogo from "@/components/HeaderLogo";
+import HeaderButtons from "@/app/detection/HeaderButtons";
+import { Palettes } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
 
-// You can explore the built-in icon families and icons on the web at https://icons.expo.fyi/
-function TabBarIcon(props: {
-  name: React.ComponentProps<typeof FontAwesome>['name'];
-  color: string;
-}) {
-  return <FontAwesome size={28} style={{ marginBottom: -3 }} {...props} />;
-}
-
-export default function TabLayout() {
+function TabsInner() {
   const colorScheme = useColorScheme();
+  const theme = colorScheme && Palettes[colorScheme] ? Palettes[colorScheme] : Palettes.default;
+  const navigation = useNavigation();
+  const { scrollY } = useHideOnScroll();
+
+  const headerFade = useAnimatedStyle(() => {
+    const opacity = interpolate(scrollY.value, [0, 120], [1, 0], Extrapolate.CLAMP);
+    return { opacity };
+  });
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+    });
+  }, [navigation, theme]);
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
-        // Disable the static render of the header on web
-        // to prevent a hydration error in React Navigation v6.
-        headerShown: useClientOnlyValue(false, true),
-      }}>
+        headerShown: true,
+        headerTitle: "",
+        headerTintColor: theme.text,
+        headerStyle: { backgroundColor: theme.card },
+        tabBarActiveTintColor: theme.tint,
+        tabBarInactiveTintColor: theme.subtext,
+        tabBarStyle: { backgroundColor: theme.card, height: 60 },
+        headerLeft: () => (
+          <Animated.View style={headerFade}>
+            <HeaderLogo />
+          </Animated.View>
+        ),
+      }}
+    >
       <Tabs.Screen
-        name="index"
+        name="Home"
         options={{
-          title: 'Tab One',
-          tabBarIcon: ({ color }) => <TabBarIcon name="code" color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="home" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Detection"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="search" size={22} color={color} />,
           headerRight: () => (
-            <Link href="/modal" asChild>
-              <Pressable>
-                {({ pressed }) => (
-                  <FontAwesome
-                    name="info-circle"
-                    size={25}
-                    color={Colors[colorScheme ?? 'light'].text}
-                    style={{ marginRight: 15, opacity: pressed ? 0.5 : 1 }}
-                  />
-                )}
-              </Pressable>
-            </Link>
+            <Animated.View style={headerFade}>
+              <HeaderButtons />
+            </Animated.View>
           ),
         }}
       />
       <Tabs.Screen
-        name="two"
+        name="Recipes"
         options={{
-          title: 'Tab Two',
-          tabBarIcon: ({ color }) => <TabBarIcon name="code" color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="book" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Storage"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="archive" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Notifications"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Blog"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="newspaper-outline" size={22} color={color} />,
         }}
       />
     </Tabs>
+  );
+}
+
+export default function TabLayout() {
+  return (
+    <HideOnScrollProvider>
+      <View style={{ flex: 1 }}>
+        <TabsInner />
+      </View>
+    </HideOnScrollProvider>
   );
 }

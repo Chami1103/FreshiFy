@@ -1,0 +1,1479 @@
+// app/(tabs)/Notifications.tsx
+
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { View, Text, StyleSheet, RefreshControl } from "react-native";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
+import axios from "axios";
+
+import Colors from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+import { NOTIFY_BACKEND, SENSOR_BACKEND } from "@/constants/config";
+
+
+// ---- Types ----
+type NotificationDoc = { id: string; message: string; createdAt: string };
+type HistoryItem = {
+  id?: string;
+  type: "image" | "sensor";
+  food?: string | null;
+  status?: string | null;
+  nh3?: number | null;
+  createdAt?: string | null;
+};
+
+type AlertItem = {
+  id: string;
+  source: "notification" | "sensor-history" | "image-history";
+  food?: string;
+  status?: string;
+  nh3?: number | null;
+  dateISO: string;
+  raw?: string;
+};
+
+// ---- Local Status Color Map ----
+const STATUS_COLORS = {
+  info: "#38A711",     // system notifications
+  spoiled: "#f90202ff",  // sensor alerts
+  warning: "#FACC15",  // image alerts
+} as const;
+
+// ---- Helpers ----
+const fmtLocal = (s?: string | null) => {
+  if (!s) return "-";
+  const dt = new Date(s);
+  return isNaN(dt.getTime()) ? String(s) : dt.toLocaleString();
+};
+
+const parseNotification = (doc: NotificationDoc): AlertItem => {
+  const raw = (doc?.message ?? "").toString();
+  const createdAt = doc?.createdAt ?? new Date().toISOString();
+
+  try {
+    const p = JSON.parse(raw);
+    return {
+      id: `n-${doc.id}`,
+      source: "notification",
+      food: p.food ?? p.Food,
+      status: p.status ?? p.Status,
+      nh3: p.nh3 ?? p.NH3 ?? null,
+      dateISO: p.date ?? p.DateTime ?? createdAt,
+      raw,
+    };
+  } catch {}
+
+  try {
+    const pairs = raw.split(/[;,]\s*/);
+    const kv: Record<string, string> = {};
+    pairs.forEach((q) => {
+      const [k, v] = q.split("=").map((s) => s?.trim());
+      if (k && v) kv[k.toLowerCase()] = v;
+    });
+    return {
+      id: `n-${doc.id}`,
+      source: "notification",
+      food: kv.food,
+      status: kv.status,
+      nh3: kv.nh3 ? Number(kv.nh3) : null,
+      dateISO: kv.date || createdAt,
+      raw,
+    };
+  } catch {}
+
+  return {
+    id: `n-${doc.id}`,
+    source: "notification",
+    food: raw || "Notification",
+    status: undefined,
+    nh3: null,
+    dateISO: createdAt,
+    raw,
+  };
+};
+
+const parseSpoiledFromHistory = (h: HistoryItem): AlertItem | null => {
+  const status = (h.status || "").toLowerCase();
+  if (status !== "spoiled") return null;
+  return {
+    id: `h-${h.id || `${h.type}-${h.createdAt}-${h.food}`}`,
+    source: h.type === "image" ? "image-history" : "sensor-history",
+    food: h.food || (h.type === "image" ? "Unknown" : "General_Food"),
+    status: "Spoiled",
+    nh3: typeof h.nh3 === "number" ? h.nh3 : null,
+    dateISO: h.createdAt || new Date().toISOString(),
+  };
+};
+
+export default function NotificationsTab() {
+  const { onScroll, showHeader } = useHideOnScroll();
+  const scheme = useColorScheme();
+  const theme = Colors[scheme ?? "light"];
+
+  const [notifDocs, setNotifDocs] = useState<NotificationDoc[]>([]);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    setError(null);
+    try {
+      const [nRes, hRes] = await Promise.all([
+        axios.get<NotificationDoc[]>(`${NOTIFY_BACKEND.replace(/\/$/, "")}/notifications?limit=50`, { timeout: 7000 }),
+        axios.get<HistoryItem[]>(`${SENSOR_BACKEND.replace(/\/$/, "")}/history?limit=50`, { timeout: 7000 }),
+      ]);
+      setNotifDocs(Array.isArray(nRes.data) ? nRes.data : []);
+      setHistory(Array.isArray(hRes.data) ? hRes.data : []);
+    } catch (e: any) {
+      setError(e?.message || "Failed to fetch alerts");
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = setInterval(fetchAll, 15000);
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = null;
+    };
+  }, [fetchAll]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchAll();
+    setRefreshing(false);
+  };
+
+  const alerts: AlertItem[] = useMemo(() => {
+    const fromNotif = notifDocs.map(parseNotification);
+    const fromHist = history.map(parseSpoiledFromHistory).filter(Boolean) as AlertItem[];
+
+    const map = new Map<string, AlertItem>();
+    [...fromNotif, ...fromHist].forEach((it) => map.set(it.id, it));
+
+    const arr = Array.from(map.values());
+    arr.sort((a, b) => new Date(b.dateISO).getTime() - new Date(a.dateISO).getTime());
+    return arr;
+  }, [notifDocs, history]);
+
+  const AnimatedFlatList =
+    Animated.FlatList as unknown as typeof import("react-native").FlatList<AlertItem>;
+
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 250 }),
+    transform: [{ translateY: withTiming(showHeader.value ? 0 : -80, { duration: 250 }) }],
+  }));
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {/* Animated header card */}
+      <Animated.View
+        style={[
+          styles.headerCard,
+          { backgroundColor: theme.card, borderColor: theme.border },
+          headerAnimatedStyle,
+        ]}
+      >
+        
+        <Text style={[styles.headerText, { color: theme.text }]}>⚠️ Spoiled Food Alerts</Text>
+      </Animated.View>
+
+      {error ? (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
+          <Text style={{ color: "#ef4444", fontWeight: "600" }}>{error}</Text>
+          <Text style={{ color: theme.subtext, marginTop: 6 }}>
+            Check {NOTIFY_BACKEND}/notifications and {SENSOR_BACKEND}/history endpoints.
+          </Text>
+        </View>
+      ) : null}
+
+      <AnimatedFlatList
+        data={alerts}
+        keyExtractor={(i) => i.id}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        renderItem={({ item }) => (
+          <View style={[styles.card, { backgroundColor: theme.card, borderColor: "#E5E7EB" }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.food, { color: theme.text }]}>{item.food || "Unknown food"}</Text>
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor:
+                      item.source === "notification"
+                        ? STATUS_COLORS.info
+                        : item.source === "sensor-history"
+                        ? STATUS_COLORS.spoiled
+                        : STATUS_COLORS.warning,
+                  },
+                ]}
+              >
+                <Text style={styles.badgeText}>
+                  {item.source === "notification"
+                    ? "System"
+                    : item.source === "sensor-history"
+                    ? "Sensor"
+                    : "Image"}
+                </Text>
+              </View>
+            </View>
+
+            {item.status && (
+              <Text style={[styles.status, { color: theme.subtext }]}>Status: {item.status}</Text>
+            )}
+            {item.nh3 != null && (
+              <Text style={[styles.status, { color: theme.subtext }]}>NH₃: {item.nh3} ppm</Text>
+            )}
+            <Text style={[styles.date, { color: theme.subtext }]}>{fmtLocal(item.dateISO)}</Text>
+            {item.raw && !item.status && (
+              <Text style={[styles.raw, { color: theme.subtext }]}>Note: {item.raw}</Text>
+            )}
+          </View>
+        )}
+        ListEmptyComponent={
+          <Text style={[styles.empty, { color: theme.subtext }]}>
+            No alerts yet. Try running a sensor check or add via POST {NOTIFY_BACKEND}/notify
+          </Text>
+        }
+        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
+        showsVerticalScrollIndicator={false}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+
+  headerCard: {
+    padding: 16,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  headerText: { fontSize: 20, fontWeight: "800", marginLeft: 6 },
+
+  card: {
+    padding: 12,
+    borderRadius: 12,
+    marginBottom: 10,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+    borderWidth: 1,
+  },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  badgeText: { color: "#fff", fontWeight: "800", fontSize: 12 },
+  food: { fontSize: 18, fontWeight: "700" },
+  status: { fontSize: 14, fontWeight: "600" },
+  date: { fontSize: 12, marginTop: 4 },
+  raw: { fontSize: 12, marginTop: 6 },
+  empty: { textAlign: "center", marginTop: 40 },
+});
+
+
+
+
+
+
+// app/(tabs)/Home.tsx
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  RefreshControl,
+  ActivityIndicator,
+} from "react-native";
+import Animated from "react-native-reanimated";
+import axios from "axios";
+import { Palettes as Colors } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { StatusBar } from "expo-status-bar";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+import { SENSOR_BACKEND, IMAGE_BACKEND } from "@/constants/config";
+
+// ===== Types =====
+type StatsRes = { totalScans: number; freshCount: number; spoiledCount: number };
+type LastSensorRes =
+  | { food?: string | null; status?: string | null; nh3?: number | null; createdAt?: string | null }
+  | null;
+type LastImageRes =
+  | { food?: string | null; status?: string | null; createdAt?: string | null }
+  | null;
+type HistoryItem = {
+  id?: string;
+  type: "image" | "sensor";
+  food?: string | null;
+  status?: string | null;
+  nh3?: number | null;
+  rgb?: number[] | null;
+  createdAt?: string | null;
+};
+
+// ===== Utils =====
+const fmt = (iso?: string | null) => {
+  if (!iso) return "-";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
+      d.getHours()
+    )}:${pad(d.getMinutes())}`;
+  } catch {
+    return String(iso);
+  }
+};
+
+const safeNumber = (v: any, fallback = 0) =>
+  typeof v === "number" && isFinite(v) ? v : fallback;
+
+const cap = (s?: string | null) =>
+  (s && s.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "-");
+
+// ===== Component =====
+export default function HomeTab() {
+  const colorScheme = useColorScheme();
+  const theme = Colors.default;
+  const { onScroll } = useHideOnScroll();
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [stats, setStats] = useState<StatsRes>({
+    totalScans: 0,
+    freshCount: 0,
+    spoiledCount: 0,
+  });
+
+  const [lastSensor, setLastSensor] = useState<LastSensorRes>(null);
+  const [lastImage, setLastImage] = useState<LastImageRes>(null);
+  const [scans, setScans] = useState<HistoryItem[]>([]);
+
+  // ===== Load Data =====
+  const loadOnce = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [s, ls, li, h] = await Promise.all([
+        axios.get<StatsRes>(`${SENSOR_BACKEND}/dashboard/stats`).catch(() => ({
+          data: { totalScans: 0, freshCount: 0, spoiledCount: 0 },
+        })),
+        axios
+          .get<LastSensorRes>(`${SENSOR_BACKEND}/dashboard/last-sensor`)
+          .catch(() => ({ data: null })),
+        axios
+          .get<LastImageRes>(`${IMAGE_BACKEND}/dashboard/last-image`)
+          .catch(() => ({ data: null })),
+        axios.get<HistoryItem[]>(`${SENSOR_BACKEND}/history?limit=30`).catch(() => ({
+          data: [],
+        })),
+      ]);
+
+      setStats({
+        totalScans: safeNumber(s.data?.totalScans, 0),
+        freshCount: safeNumber(s.data?.freshCount, 0),
+        spoiledCount: safeNumber(s.data?.spoiledCount, 0),
+      });
+
+      setLastSensor(ls.data ?? null);
+      setLastImage(li.data ?? null);
+
+      // ✅ Filter only user sensor scans
+      const list = Array.isArray(h.data)
+        ? h.data.filter((it) => it.type === "sensor")
+        : [];
+
+      const normalized: HistoryItem[] = list.map((it, idx) => ({
+        id: it.id || `${it.createdAt || idx}-${it.food || ""}`,
+        type: "sensor",
+        food: it.food ?? "General_Food",
+        status: it.status ?? "-",
+        nh3: typeof it.nh3 === "number" ? it.nh3 : null,
+        rgb: Array.isArray(it.rgb) ? it.rgb : null,
+        createdAt: it.createdAt ?? null,
+      }));
+
+      setScans(normalized);
+    } catch (err) {
+      console.warn("Home load error:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadOnce();
+  }, [loadOnce]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadOnce();
+    setRefreshing(false);
+  }, [loadOnce]);
+
+  // ===== Sub Components =====
+  const StatCard = ({ label, value }: { label: string; value: number }) => (
+    <View style={[styles.statCard, { backgroundColor: theme.card }]}>
+      <Text style={[styles.statNumber, { color: theme.text }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: theme.subtext }]}>{label}</Text>
+    </View>
+  );
+
+  // ===== Loading State =====
+  if (loading) {
+    return (
+      <View style={[styles.center, { backgroundColor: theme.background }]}>
+        <StatusBar hidden animated hideTransitionAnimation="fade" />
+        <ActivityIndicator size="large" />
+        <Text style={{ marginTop: 12, color: theme.subtext }}>Loading Sensor Data…</Text>
+      </View>
+    );
+  }
+
+  // ===== Render =====
+  return (
+    <>
+      <StatusBar hidden animated hideTransitionAnimation="fade" />
+
+      <Animated.FlatList
+        data={scans}
+        keyExtractor={(item) => item.id || `${item.createdAt}-${item.food}`}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        ListHeaderComponent={
+          <View style={{ padding: 16 }}>
+            <Text style={[styles.header, { color: theme.text }]}>🏠 Freshify Dashboard</Text>
+            <Text style={[styles.subheader, { color: theme.subtext }]}>
+              AI-Powered Food Safety
+            </Text>
+
+            {/* Stats */}
+            <View style={styles.statsContainer}>
+              <StatCard label="Scans" value={safeNumber(stats.totalScans, 0)} />
+              <StatCard label="Fresh" value={safeNumber(stats.freshCount, 0)} />
+              <StatCard label="Spoiled" value={safeNumber(stats.spoiledCount, 0)} />
+            </View>
+
+            {/* Last Sensor */}
+            <View style={[styles.sectionCard, { backgroundColor: theme.card }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>📡 Last Sensor Scan</Text>
+              {lastSensor && lastSensor.nh3 != null ? (
+                <Text style={{ color: theme.text }}>
+                  Food: <Text style={styles.bold}>{cap(lastSensor.food)}</Text> | Status:{" "}
+                  <Text style={styles.bold}>{cap(lastSensor.status || "")}</Text> | NH₃:{" "}
+                  <Text style={styles.bold}>{Number(lastSensor.nh3).toFixed(2)} ppm</Text>
+                </Text>
+              ) : (
+                <Text style={{ color: theme.subtext }}>No sensor scans yet</Text>
+              )}
+            </View>
+
+            {/* Last Image */}
+            <View style={[styles.sectionCard, { backgroundColor: theme.card }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>📷 Last Image Scan</Text>
+              {lastImage ? (
+                <Text style={{ color: theme.text }}>
+                  Food: <Text style={styles.bold}>{cap(lastImage.food)}</Text> | Status:{" "}
+                  <Text style={styles.bold}>{cap(lastImage.status || "")}</Text>
+                </Text>
+              ) : (
+                <Text style={{ color: theme.subtext }}>No image scans yet</Text>
+              )}
+            </View>
+
+            <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 16 }]}>
+              📝 Recent Sensor Checks
+            </Text>
+          </View>
+        }
+        renderItem={({ item }) => {
+          const status = (item.status || "-").toLowerCase();
+          return (
+            <View
+              style={[
+                styles.checkItem,
+                {
+                  backgroundColor:
+                    status === "fresh" ? "#ECFDF5" : status === "spoiled" ? "#FEF2F2" : "#F8FAFC",
+                  borderColor: "#E5E7EB",
+                },
+              ]}
+            >
+              <Text style={styles.checkFood}>{cap(item.food)}</Text>
+              <Text style={styles.checkStatus}>{cap(item.status)}</Text>
+              <Text style={styles.checkDate}>{fmt(item.createdAt)}</Text>
+              {typeof item.nh3 === "number" && isFinite(item.nh3) && (
+                <Text style={styles.checkDate}>NH₃: {item.nh3.toFixed(2)} ppm</Text>
+              )}
+            </View>
+          );
+        }}
+        ListEmptyComponent={
+          <Text style={{ color: theme.subtext, padding: 16 }}>No recent sensor scans.</Text>
+        }
+        contentContainerStyle={{ paddingBottom: 40 }}
+      />
+    </>
+  );
+}
+
+// ===== Styles =====
+const styles = StyleSheet.create({
+  center: { flex: 1, justifyContent: "center", alignItems: "center" },
+  header: { fontSize: 24, fontWeight: "700" },
+  subheader: { fontSize: 14, marginTop: 4 },
+  statsContainer: { flexDirection: "row", gap: 12, marginTop: 16 },
+  statCard: { flex: 1, padding: 16, borderRadius: 16, elevation: 1 },
+  statNumber: { fontSize: 22, fontWeight: "700" },
+  statLabel: { fontSize: 12, marginTop: 4 },
+  sectionCard: { padding: 16, borderRadius: 16, marginTop: 16 },
+  sectionTitle: { fontSize: 16, fontWeight: "700" },
+  bold: { fontWeight: "700" },
+  checkItem: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginHorizontal: 16,
+    marginTop: 8,
+  },
+  checkFood: { fontSize: 16, fontWeight: "700" },
+  checkStatus: { fontSize: 14, fontWeight: "700", marginTop: 2 },
+  checkDate: { fontSize: 12, marginTop: 2 },
+});
+
+
+
+
+// app/(tabs)/Detection.tsx
+
+import React, { useEffect, useRef, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Alert,
+  Switch,
+} from "react-native";
+import * as RNAnimated from "react-native"; // for Toast animation only
+import Animated from "react-native-reanimated"; // for ScrollView
+import * as ImagePicker from "expo-image-picker";
+import axios from "axios";
+import LottieView from "lottie-react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
+import { Ionicons } from "@expo/vector-icons";
+import MaskedView from "@react-native-masked-view/masked-view";
+import { useRouter, useNavigation } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+
+import Colors from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { useScans } from "@/context/ScanContext";
+import HeaderButtons from "../detection/HeaderButtons";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+import { SENSOR_BACKEND, IMAGE_BACKEND } from "@/constants/config";
+
+type LiveResp = { nh3: number | null; createdAt: string | null };
+type PredictImageResult = {
+  Fruit: string;
+  Status: string;
+  DateTime: string;
+  File: string;
+  Source: "upload" | "capture";
+};
+type PredictSensorResp = {
+  Food: string;
+  Status: string;
+  Gas: string;
+  NH3: number;
+  RGB: number[];
+  DateTime: string;
+  mode: "live" | "check";
+};
+
+// --- local status colors for StatusPill ---
+const STATUS_COLORS = {
+  fresh: "#22C55E",   // green
+  spoiled: "#EF4444", // red
+  warning: "#FACC15", // yellow
+} as const;
+
+// Toast using RN's Animated (not Reanimated)
+function Toast({
+  visible,
+  success,
+  message,
+  onHide,
+}: {
+  visible: boolean;
+  success: boolean;
+  message: string;
+  onHide: () => void;
+}) {
+  const slideAnim = useRef(new RNAnimated.Animated.Value(-100)).current;
+
+  useEffect(() => {
+    if (visible) {
+      RNAnimated.Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 300,
+        useNativeDriver: true,
+      }).start();
+
+      const timer = setTimeout(() => {
+        RNAnimated.Animated.timing(slideAnim, {
+          toValue: -100,
+          duration: 300,
+          useNativeDriver: true,
+        }).start(onHide);
+      }, 2000);
+
+      return () => clearTimeout(timer);
+    }
+  }, [visible]);
+
+  if (!visible) return null;
+
+  return (
+    <RNAnimated.Animated.View
+      style={[
+        toastStyles.toast,
+        {
+          transform: [{ translateY: slideAnim }],
+          backgroundColor: success ? "#D1FAE5" : "#FEE2E2",
+        },
+      ]}
+    >
+      {success ? (
+        <Ionicons name="leaf" size={20} color="#10B981" style={{ marginRight: 8 }} />
+      ) : (
+        <Text style={{ fontSize: 20, marginRight: 8 }}>😞</Text>
+      )}
+      <Text style={[toastStyles.text, { color: success ? "#065F46" : "#991B1B" }]}>
+        {message}
+      </Text>
+    </RNAnimated.Animated.View>
+  );
+}
+
+const toastStyles = StyleSheet.create({
+  toast: {
+    flexDirection: "row",
+    alignItems: "center",
+    position: "absolute",
+    top: 50,
+    alignSelf: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 12,
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  text: { fontWeight: "600", fontSize: 14 },
+});
+
+export default function DetectionScreen() {
+  const router = useRouter();
+  const navigation = useNavigation();
+  const { addScan } = useScans();
+  const { onScroll } = useHideOnScroll();
+
+  const colorScheme = useColorScheme();
+  const theme = Colors.default;
+  const gradientColors =
+    colorScheme === "dark" ? (["#34D399", "#6EE7B7"] as const) : (["#10B981", "lightgreen"] as const);
+
+  const [liveOn, setLiveOn] = useState<boolean>(true);
+  const [liveNH3, setLiveNH3] = useState<number | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [busy, setBusy] = useState<boolean>(false);
+  const [results, setResults] = useState<Array<{ label: string; value: string }>>([]);
+  const [phase, setPhase] = useState<"idle" | "image" | "capture" | "sensor">("idle");
+
+  const [toastVisible, setToastVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState("");
+  const [toastSuccess, setToastSuccess] = useState(true);
+
+  const showToast = (msg: string, ok: boolean) => {
+    setToastMessage(msg);
+    setToastSuccess(ok);
+    setToastVisible(true);
+  };
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+      headerTitle: "",
+      headerLeft: () => (
+        <View style={styles.logoContainer}>
+          <Ionicons name="leaf" size={26} color={theme.tint} style={{ marginRight: 6 }} />
+          <MaskedView maskElement={<Text style={styles.logoText}>FreshiFy</Text>}>
+            <LinearGradient colors={gradientColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+              <Text style={[styles.logoText, { opacity: 0 }]}>FreshiFy</Text>
+            </LinearGradient>
+          </MaskedView>
+        </View>
+      ),
+      headerRight: () => <HeaderButtons />,
+    });
+  }, [navigation, theme, gradientColors]);
+
+  // live polling
+  useEffect(() => {
+    if (liveOn) startLivePolling();
+    else stopLivePolling();
+    return stopLivePolling;
+  }, [liveOn]);
+
+  const startLivePolling = () => {
+    stopLivePolling();
+    pollRef.current = setInterval(async () => {
+      try {
+        const { data } = await axios.get<LiveResp>(`${SENSOR_BACKEND}/live-nh3`);
+        if (data?.nh3 != null) setLiveNH3(Number(data.nh3));
+      } catch {}
+    }, 5000);
+  };
+  const stopLivePolling = () => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  };
+
+  // --- ImagePicker cross-SDK compat shim ---
+  const buildPickerOptions = (): ImagePicker.ImagePickerOptions => {
+    const anyPicker = ImagePicker as any;
+    const hasNew = !!anyPicker?.MediaType?.Images; // SDK 51+ style
+    const mediaTypes = hasNew
+      ? [anyPicker.MediaType.Images]
+      : ImagePicker.MediaTypeOptions.Images;
+
+    return {
+      allowsEditing: false,
+      quality: 0.8,
+      mediaTypes: mediaTypes as any,
+    };
+  };
+
+  const pickImages = async (from: "upload" | "capture") => {
+    const options = buildPickerOptions();
+    const picked =
+      from === "capture"
+        ? await ImagePicker.launchCameraAsync(options as any)
+        : await ImagePicker.launchImageLibraryAsync(options as any);
+    if ((picked as any).canceled) return [];
+    return (picked as any).assets?.slice(0, 4) || [];
+  };
+
+  const postImages = async (assets: ImagePicker.ImagePickerAsset[], source: "upload" | "capture") => {
+    if (!assets.length) return;
+    setBusy(true);
+    setResults([]);
+    setPhase(source === "upload" ? "image" : "capture");
+    try {
+      const form = new FormData();
+      for (const a of assets) {
+        const uri = a.uri;
+        const name = (uri.split("/").pop() || `image_${Date.now()}.jpg`).replace(/\?.*$/, "");
+        form.append("images", { uri, name, type: "image/jpeg" } as any);
+      }
+      form.append("source", source);
+
+      const { data } = await axios.post<{ count: number; results: PredictImageResult[] }>(
+        `${IMAGE_BACKEND}/predict-image`,
+        form,
+        { headers: { "Content-Type": "multipart/form-data" } }
+      );
+
+      const rows = (data?.results || []).flatMap((r) => [
+        { label: "Food", value: r.Fruit },
+        { label: "Status", value: r.Status },
+        { label: "Time", value: r.DateTime },
+        { label: "File", value: r.File },
+      ]);
+      setResults(rows);
+      showToast("Image analyzed", true);
+    } catch (e) {
+      showToast("Failed, try again", false);
+    } finally {
+      setBusy(false);
+      setPhase("idle");
+    }
+  };
+
+  const handleUploadImage = async () => {
+    const assets = await pickImages("upload");
+    await postImages(assets, "upload");
+  };
+  const handleCaptureImage = async () => {
+    const assets = await pickImages("capture");
+    await postImages(assets, "capture");
+  };
+
+  const getLatestRGBFromHistory = async (): Promise<number[]> => {
+    try {
+      const { data } = await axios.get<any[]>(`${SENSOR_BACKEND}/history?limit=10`);
+      const sensor = (data || []).find((d) => d.type === "sensor" && Array.isArray(d.rgb));
+      if (sensor?.rgb?.length === 3) return sensor.rgb.map((x: any) => Number(x));
+    } catch {}
+    return [0, 0, 0];
+  };
+
+  const getLatestNH3 = async (): Promise<number | null> => {
+    try {
+      const { data } = await axios.get<LiveResp>(`${SENSOR_BACKEND}/live-nh3`);
+      if (data?.nh3 != null) return Number(data.nh3);
+    } catch {}
+    return null;
+  };
+
+  const handleCheckInSensor = async () => {
+    setBusy(true);
+    setResults([]);
+    setPhase("sensor");
+    try {
+      const [nh3, rgb] = await Promise.all([getLatestNH3(), getLatestRGBFromHistory()]);
+      if (nh3 == null) {
+        Alert.alert("No Data", "No live NH₃ value yet. Wait a few seconds.");
+        setBusy(false);
+        setPhase("idle");
+        return;
+      }
+      const body = { nh3, r: rgb[0], g: rgb[1], b: rgb[2], c: 0, mode: "check" };
+      const { data } = await axios.post<PredictSensorResp>(`${SENSOR_BACKEND}/predict-sensor`, body);
+
+      setResults([
+        { label: "Food", value: data.Food },
+        { label: "Status", value: data.Status },
+        { label: "NH₃", value: String(data.NH3) },
+        { label: "RGB", value: JSON.stringify(data.RGB) },
+        { label: "Mode", value: data.mode },
+        { label: "Time", value: data.DateTime },
+      ]);
+
+      addScan({
+        id: `${data.DateTime}_check`,
+        type: "sensor",
+        food: data.Food,
+        status: capitalize(data.Status),
+        nh3: data.NH3,
+        date: data.DateTime,
+      });
+      showToast("Successfully", true);
+    } catch (e) {
+      showToast("Failed, try again", false);
+    } finally {
+      setBusy(false);
+      setPhase("idle");
+    }
+  };
+
+  // --- StatusPill updated ---
+  const StatusPill = ({ status }: { status: string }) => {
+    const s = status.toLowerCase();
+    const bg = STATUS_COLORS[s as keyof typeof STATUS_COLORS] || STATUS_COLORS.warning;
+    return (
+      <View style={[styles.pill, { backgroundColor: bg }]}>
+        <Text style={{ color: "#fff", fontWeight: "800" }}>{capitalize(status)}</Text>
+      </View>
+    );
+  };
+
+  const ActionButton = ({
+    icon,
+    label,
+    onPress,
+    primary,
+    disabled,
+  }: {
+    icon: React.ComponentProps<typeof FontAwesome>["name"];
+    label: string;
+    onPress: () => void;
+    primary?: boolean;
+    disabled?: boolean;
+  }) => (
+    <TouchableOpacity
+      style={[
+        styles.actionBtn,
+        primary ? styles.actionBtnPrimary : styles.actionBtnSecondary,
+        disabled && styles.actionBtnDisabled,
+      ]}
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.85}
+    >
+      <FontAwesome
+        name={icon}
+        size={18}
+        color={primary ? "#fff" : Colors.light.text}
+        style={{ marginRight: 8 }}
+      />
+      <Text style={[styles.actionText, primary ? { color: "#fff" } : { color: Colors.light.text }]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  const processingLabel =
+    phase === "image"
+      ? "Processing uploaded image…"
+      : phase === "capture"
+      ? "Analyzing captured photo…"
+      : phase === "sensor"
+      ? "Checking sensor data…"
+      : "Processing…";
+
+  return (
+    <Animated.ScrollView
+      style={[styles.root, { backgroundColor: Colors.light.background }]}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      bounces
+      showsVerticalScrollIndicator={false}
+    >
+      <StatusBar hidden animated hideTransitionAnimation="fade" />
+
+      <Toast
+        visible={toastVisible}
+        success={toastSuccess}
+        message={toastMessage}
+        onHide={() => setToastVisible(false)}
+      />
+
+      <View style={styles.container}>
+        <LinearGradient colors={["#EEF2FF", "#FFFFFF"]} style={styles.headerCard}>
+          <View style={styles.headerRow}>
+            <Text style={styles.headerTitle}>🔍 Detection</Text>
+            <View style={styles.liveSwitchWrap}>
+              <Text style={styles.liveLabel}>Live NH₃</Text>
+              <Switch
+                value={liveOn}
+                onValueChange={(v) => setLiveOn(v)}
+                thumbColor={"#fff"}
+                trackColor={{ true: Colors.light.tint, false: "#ddd" }}
+              />
+            </View>
+          </View>
+          <Text style={styles.liveValue}>{liveNH3 != null ? `${liveNH3.toFixed(2)} ppm` : "—"}</Text>
+          <Text style={styles.hintText}>NH₃ auto-updates every 5s</Text>
+        </LinearGradient>
+
+        <Text style={styles.sectionTitle}>⚙️ Actions</Text>
+        <View style={styles.row}>
+          <ActionButton icon="camera" label="Capture Image" onPress={handleCaptureImage} primary disabled={busy} />
+          <ActionButton icon="upload" label="Upload Image" onPress={handleUploadImage} disabled={busy} />
+        </View>
+        <View style={styles.row}>
+          <ActionButton icon="microchip" label="Check In Sensor" onPress={handleCheckInSensor} primary disabled={busy} />
+        </View>
+
+        <Text style={styles.sectionTitle}>🧾 Output</Text>
+        <View style={styles.outputCard}>
+          {busy ? (
+            <View style={styles.centerBox}>
+              <LottieView
+                source={require("@/assets/animations/processing.json")}
+                autoPlay
+                loop
+                style={{ width: 180, height: 180 }}
+              />
+              <Text style={styles.processingText}>{processingLabel}</Text>
+            </View>
+          ) : results.length === 0 ? (
+            <Text style={styles.subtext}>No output yet — run a scan to see results.</Text>
+          ) : (
+            <View accessibilityRole="list">
+              {results.map((item, i) => (
+                <View key={i}>
+                  <View style={styles.resultRow}>
+                    <Text style={styles.resultLabel}>{item.label}</Text>
+                    {item.label.toLowerCase() === "status" ? (
+                      <StatusPill status={item.value} />
+                    ) : (
+                      <Text style={styles.resultValue}>{item.value}</Text>
+                    )}
+                  </View>
+                  {i < results.length - 1 && <View style={styles.sep} />}
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      </View>
+    </Animated.ScrollView>
+  );
+}
+
+const capitalize = (s: string) =>
+  s?.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  container: { flex: 1, padding: 16 },
+
+  logoContainer: { flexDirection: "row", alignItems: "center", marginLeft: 10 },
+  logoText: { fontSize: 22, fontWeight: "900", letterSpacing: 0.5 },
+
+  headerCard: {
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#E5E7EB",
+    marginBottom: 14,
+  },
+  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  headerTitle: { fontSize: 22, fontWeight: "900", color: Colors.light.text },
+  liveSwitchWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
+  liveLabel: { fontWeight: "700", color: Colors.light.subtext },
+  liveValue: { fontSize: 32, fontWeight: "900", color: Colors.light.tint, marginTop: 6 },
+  hintText: { color: Colors.light.subtext, marginTop: 4, fontSize: 12 },
+
+  sectionTitle: { marginTop: 4, marginBottom: 8, fontSize: 16, fontWeight: "800", color:Colors.light.text },
+row: { flexDirection: "row", gap: 12, marginBottom: 12, flexWrap: "wrap" },
+actionBtn: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
+actionBtnPrimary: { backgroundColor: Colors.light.tint },
+actionBtnSecondary: { backgroundColor: "#F3F4F6" },
+actionBtnDisabled: { opacity: 0.5 },
+actionText: { fontWeight: "700" },
+
+outputCard: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 16, padding: 12, minHeight: 120 },
+subtext: { textAlign: "center", fontSize: 12, color: Colors.light.subtext },
+resultRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 4 },
+resultLabel: { fontWeight: "700", color: Colors.light.text },
+resultValue: { fontWeight: "600", color: Colors.light.subtext },
+sep: { height: 1, backgroundColor: "#E5E7EB", marginVertical: 4 },
+pill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 16 },
+centerBox: { justifyContent: "center", alignItems: "center", height: 120 },
+processingText: { marginTop: 8, fontWeight: "700", color: Colors.light.subtext },
+});
+
+
+
+
+import React from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from "expo-blur";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
+
+import Colors from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+const dummyRecipes = [
+  { id: "1", title: "🍎 Apple Salad", description: "Fresh and healthy fruit mix" },
+  { id: "2", title: "🥕 Carrot Soup", description: "Warm & healthy veggie soup" },
+  { id: "3", title: "🍌 Banana Smoothie", description: "Creamy banana delight" },
+  { id: "4", title: "🍇 Grape Parfait", description: "Sweet layered dessert" },
+  { id: "5", title: "🥦 Broccoli Stir-Fry", description: "Green & crispy goodness" },
+  { id: "6", title: "🍎 Apple Salad", description: "Fresh and healthy fruit mix" },
+  { id: "7", title: "🥕 Carrot Soup", description: "Warm & healthy veggie soup" },
+  { id: "8", title: "🍌 Banana Smoothie", description: "Creamy banana delight" },
+  { id: "9", title: "🍇 Grape Parfait", description: "Sweet layered dessert" },
+  { id: "10", title: "🥦 Broccoli Stir-Fry", description: "Green & crispy goodness" },
+];
+
+export default function RecipesScreen() {
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme ?? "light"];
+  const { onScroll, showHeader } = useHideOnScroll();
+
+  // Fade + slide header animation
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 250 }),
+    transform: [{ translateY: withTiming(showHeader.value ? 0 : -80, { duration: 250 }) }],
+  }));
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {/* Animated Header */}
+      <Animated.View style={[styles.headerWrapper, headerAnimatedStyle]}>
+        <LinearGradient
+          colors={["#FDE68A", "#F59E0B"]}
+          style={styles.headerGradient}
+        >
+          <Text style={styles.headerText}>🍲 Smart Recipes</Text>
+        </LinearGradient>
+      </Animated.View>
+
+      <Animated.ScrollView
+        contentContainerStyle={{ padding: 20 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+      >
+        {dummyRecipes.map((item) => (
+          <BlurView
+            key={item.id}
+            intensity={80}
+            tint={colorScheme === "dark" ? "dark" : "light"}
+            style={styles.recipeCard}
+          >
+            <Text style={styles.recipeTitle}>{item.title}</Text>
+            <Text style={styles.recipeDesc}>{item.description}</Text>
+          </BlurView>
+        ))}
+      </Animated.ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+
+  headerWrapper: {
+    paddingHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  headerGradient: {
+    padding: 20,
+    alignItems: "center",
+    borderRadius: 20,
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+  },
+  headerText: { fontSize: 24, fontWeight: "900", color: "#fff" },
+
+  recipeCard: {
+    marginBottom: 16,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  recipeTitle: { fontSize: 18, fontWeight: "700", color: "#7C2D12" },
+  recipeDesc: { fontSize: 14, color: "#78350F" },
+});
+
+
+
+
+import React from "react";
+import { View, Text, StyleSheet } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from "expo-blur";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
+
+import Colors from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+const storedFoods = [
+  { id: "1", name: "Apples", daysLeft: 5, status: "Fresh" },
+  { id: "2", name: "Carrots", daysLeft: 2, status: "Spoiled" },
+  { id: "3", name: "Bananas", daysLeft: 3, status: "Fresh" },
+  { id: "4", name: "Broccoli", daysLeft: 1, status: "Spoiled" },
+  { id: "5", name: "Tomatoes", daysLeft: 4, status: "Fresh" },
+];
+
+export default function StorageScreen() {
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme ?? "light"];
+  const { onScroll, showHeader } = useHideOnScroll();
+
+  // Header fade animation
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 250 }),
+    transform: [{ translateY: withTiming(showHeader.value ? 0 : -80, { duration: 250 }) }],
+  }));
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {/* Animated Gradient Header */}
+      <Animated.View style={[styles.headerWrapper, headerAnimatedStyle]}>
+        <LinearGradient
+          colors={["#60A5FA", "#2563EB"]}
+          style={styles.headerGradient}
+        >
+          <Text style={styles.headerText}>📦 Food Storage</Text>
+        </LinearGradient>
+      </Animated.View>
+
+      <Animated.ScrollView
+        contentContainerStyle={{ padding: 20 }}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+      >
+        {storedFoods.map((item) => (
+          <BlurView
+            key={item.id}
+            intensity={80}
+            tint={colorScheme === "dark" ? "dark" : "light"}
+            style={[
+              styles.itemCard,
+              item.status === "Fresh" ? styles.fresh : styles.spoiled,
+            ]}
+          >
+            <Text style={styles.itemName}>{item.name}</Text>
+            <Text style={styles.itemInfo}>
+              {item.daysLeft} days left • {item.status}
+            </Text>
+          </BlurView>
+        ))}
+      </Animated.ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+
+  headerWrapper: {
+    paddingHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 8,
+  },
+  headerGradient: {
+    padding: 20,
+    alignItems: "center",
+    borderRadius: 20,
+    elevation: 3,
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+  },
+  headerText: { fontSize: 24, fontWeight: "900", color: "#fff" },
+
+  itemCard: {
+    marginBottom: 16,
+    padding: 16,
+    borderRadius: 16,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  fresh: { borderLeftWidth: 4, borderLeftColor: "#10B981" },
+  spoiled: { borderLeftWidth: 4, borderLeftColor: "#EF4444" },
+  itemName: { fontSize: 18, fontWeight: "700", color: "#1E3A8A" },
+  itemInfo: { fontSize: 14, color: "#475569" },
+});
+
+
+
+
+// constants/Colors.ts
+
+export const Palettes = {
+  default: { // 🌑 Salt & Pepper (Dark Mode)
+    background: "#000000",
+    card: "#111111",
+    text: "#FFFFFF",
+    tint: "#38A711",
+    nh3: "#38A711",
+    subtext: "#999999",
+    border: "#222222",
+    status: "#38A711",
+  },
+  pistachioDream: { // 🌿 Light Mode
+    background: "#E3F0A3",
+    card: "#BADBA2",
+    text: "#0A3C30",
+    tint: "#42D674",
+    nh3: "#38A711",
+    subtext: "#56785A",
+    border: "#A0C08B",
+    status: "#42D674",
+  },
+  emeraldOdyssey: { // 💚 Deep Green Theme
+    background: "#00674F",
+    card: "#0A3C30",
+    text: "#73E6CB",
+    tint: "#3EBB9E",
+    nh3: "#38A711",
+    subtext: "#55BFA0",
+    border: "#0F5C4B",
+    status: "#3EBB9E",
+  },
+  greenJuice: { // 🥬 Fresh Green Theme
+    background: "#4CBB17",
+    card: "#88C057",
+    text: "#293325",
+    tint: "#48872B",
+    nh3: "#4CBB17",
+    subtext: "#456F27",
+    border: "#3E6C25",
+    status: "#4CBB17",
+  },
+
+  // ✅ aliases defined inline
+  dark: { // alias for default
+    background: "#000000ff",
+    card: "#000000ff",
+    text: "#ffffffff",
+    tint: "#5aff1fff",
+    nh3: "#38A711",
+    subtext: "#ffffffff",
+    border: "#000000ff",
+    status: "#7fff51ff",
+  },
+  light: { // alias for pistachioDream
+    background: "#ffffffff",
+    card: "#ffffffff",
+    text: "#0A3C30",
+    tint: "#42D674",
+    nh3: "#34c300ff",
+    subtext: "#56785A",
+    border: "#A0C08B",
+    status: "#42D674",
+  },
+} as const;
+
+export type PaletteName = keyof typeof Palettes;
+export default Palettes;
+
+
+// components/StyledText.tsx
+import React from "react";
+import { Platform } from "react-native";
+import { Text, TextProps } from "./Themed";
+
+/**
+ * MonoText
+ * - Uses SpaceMono if you've loaded it (Expo template font).
+ * - Falls back to a platform-safe monospace on native.
+ * - On web, provides a proper CSS font stack.
+ */
+export function MonoText(props: TextProps) {
+  // Web can accept a CSS-style font stack string
+  const webStack =
+    'Space Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
+
+  // Native platforms accept a single font family name; SpaceMono is from Expo template font
+  const nativePrimary = "SpaceMono";
+  const nativeFallback = Platform.select({
+    ios: "Menlo",
+    android: "monospace",
+    default: "monospace",
+  });
+
+  const fontFamily = Platform.OS === "web" ? webStack : nativePrimary;
+
+  return (
+    <Text
+      {...props}
+      // If SpaceMono isn't loaded on native, RN will silently use the system default.
+      // We still provide a sensible default ordering: SpaceMono first; otherwise platform mono.
+      style={[{ fontFamily: fontFamily || nativeFallback }, props.style]}
+    />
+  );
+}
+
+
+
+import { useColorScheme as _useColorScheme } from "react-native";
+
+/**
+ * Hook to get the system color scheme ("light" | "dark").
+ * Wraps React Native's useColorScheme so we can easily swap themes.
+ */
+export function useColorScheme(): "light" | "dark" {
+  return _useColorScheme() ?? "light";
+}
+
+
+// components/ThemeContext.tsx
+import React, { createContext, useContext, useState, ReactNode } from "react";
+import { PaletteName, Palettes } from "../constants/Colors";
+
+type ThemeContextType = {
+  palette: (typeof Palettes)[PaletteName]; // ✅ allows any palette, not just .default
+  paletteName: PaletteName;
+  setPalette: (name: PaletteName) => void;
+};
+
+const ThemeContext = createContext<ThemeContextType | null>(null);
+
+export const ThemeProvider = ({ children }: { children: ReactNode }) => {
+  const [paletteName, setPaletteName] = useState<PaletteName>("default");
+
+  const value: ThemeContextType = {
+    palette: Palettes[paletteName],
+    paletteName,
+    setPalette: setPaletteName,
+  };
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+};
+
+export const useTheme = (): ThemeContextType => {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) throw new Error("<useTheme> must be used inside <ThemeProvider>");
+  return ctx;
+};
+
+
+/**
+ * Learn more about Light and Dark modes:
+ * https://docs.expo.io/guides/color-schemes/
+ */
+//E:\Freshify\FreshiFy_Mobile_App_frontend\components\Themed.tsx
+
+import { Text as DefaultText, View as DefaultView } from 'react-native';
+
+import { Palettes as Colors } from '@/constants/Colors';
+import { useColorScheme } from './useColorScheme';
+
+type ThemeProps = {
+  lightColor?: string;
+  darkColor?: string;
+};
+
+export type TextProps = ThemeProps & DefaultText['props'];
+export type ViewProps = ThemeProps & DefaultView['props'];
+
+export function useThemeColor(
+  props: { light?: string; dark?: string },
+  colorName: keyof typeof Colors.default
+) {
+  // Prefer explicit overrides when provided (light/dark props)
+  const scheme = useColorScheme() ?? 'light';
+  const colorFromProps = scheme === 'dark' ? props.dark : props.light;
+
+  if (colorFromProps) return colorFromProps;
+
+  // Single-theme mode: use default palette to avoid indexing by dynamic keys
+  return Colors.default[colorName as keyof typeof Colors.default] as string;
+}
+
+export function Text(props: TextProps) {
+  const { style, lightColor, darkColor, ...otherProps } = props;
+  const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
+
+  return <DefaultText style={[{ color }, style]} {...otherProps} />;
+}
+
+export function View(props: ViewProps) {
+  const { style, lightColor, darkColor, ...otherProps } = props;
+  const backgroundColor = useThemeColor({ light: lightColor, dark: darkColor }, 'background');
+
+  return <DefaultView style={[{ backgroundColor }, style]} {...otherProps} />;
+}

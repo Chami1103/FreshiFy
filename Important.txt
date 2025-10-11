@@ -1,0 +1,347 @@
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\detection\_layout.tsx
+//app\detection\_layout.tsx
+
+// app/detection/_layout.tsx
+import React, { useEffect } from "react";
+import { Stack, useNavigation } from "expo-router";
+import Animated, { interpolate, Extrapolate, useAnimatedStyle } from "react-native-reanimated";
+import { Palettes as Colors } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import HeaderLogo from "@/components/HeaderLogo";
+import HeaderButtons from "./HeaderButtons";
+import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+function DetectionStackInner() {
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme ?? "light"];
+  const navigation = useNavigation();
+  const { scrollY } = useHideOnScroll();
+
+  const headerFade = useAnimatedStyle(() => {
+    const opacity = interpolate(scrollY.value, [0, 120], [1, 0], Extrapolate.CLAMP);
+    return { opacity };
+  });
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+    });
+  }, [navigation, theme]);
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: true,
+        headerTintColor: theme.text,
+        headerStyle: { backgroundColor: theme.card },
+        headerTitle: "",
+        headerLeft: () => (
+          <Animated.View style={headerFade}>
+            <HeaderLogo />
+          </Animated.View>
+        ),
+        headerRight: () => (
+          <Animated.View style={headerFade}>
+            <HeaderButtons />
+          </Animated.View>
+        ),
+        animation: "fade",
+      }}
+    />
+  );
+}
+
+export default function DetectionSubLayout() {
+  // ✅ Provide scroll context just for detection stack screens
+  return (
+    <HideOnScrollProvider>
+      <DetectionStackInner />
+    </HideOnScrollProvider>
+  );
+}
+
+
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\_layout.tsx
+//app\_layout.tsx
+
+// app/_layout.tsx
+import { Slot } from "expo-router";
+import { ScanProvider } from "@/context/ScanContext";
+import { HideOnScrollProvider } from "@/hooks/useHideOnScroll";
+
+export default function RootLayout() {
+  return (
+    <ScanProvider>
+      <HideOnScrollProvider>
+        {/* No root header; children handle their own headers */}
+        <Slot />
+      </HideOnScrollProvider>
+    </ScanProvider>
+  );
+}
+
+
+/*import React, { useEffect } from "react";
+import { Stack, useNavigation } from "expo-router";
+import Animated, { interpolate, Extrapolate, useAnimatedStyle } from "react-native-reanimated";
+import { Palettes as Colors } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import HeaderLogo from "@/components/HeaderLogo";
+import HeaderButtons from "@/app/detection/HeaderButtons";
+import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+function DetectionStackInner() {
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme ?? "light"];
+  const navigation = useNavigation();
+  const { scrollY } = useHideOnScroll();
+
+  const headerFade = useAnimatedStyle(() => {
+    const opacity = interpolate(scrollY.value, [0, 120], [1, 0], Extrapolate.CLAMP);
+    return { opacity };
+  });
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+    });
+  }, [navigation, theme]);
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: true,
+        headerTintColor: theme.text,
+        headerStyle: { backgroundColor: theme.card },
+        headerTitle: "",
+        headerLeft: () => (
+          <Animated.View style={headerFade}>
+            <HeaderLogo />
+          </Animated.View>
+        ),
+        headerRight: () => (
+          <Animated.View style={headerFade}>
+            <HeaderButtons />
+          </Animated.View>
+        ),
+        animation: "fade",
+      }}
+    >
+      {/* Hide nav header on full-bleed Analytics page to avoid “double/blank” header *///}
+      //<Stack.Screen name="analytics" options={{ headerShown: false }} />
+
+//      {/* Keep headers on these; set friendly titles if you want */}
+      /*<Stack.Screen name="calculator" options={{ title: "Calculator" }} />
+      <Stack.Screen name="calender" options={{ title: "Calendar" }} />
+    </Stack>
+  );
+}*/
+
+/*export default function DetectionSubLayout() {
+  return (
+    <HideOnScrollProvider>
+      <DetectionStackInner />
+    </HideOnScrollProvider>
+  );
+}*/
+
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\(tabs)\_layout.tsx
+//app\(tabs)\_layout.tsx
+
+// app/(tabs)/_layout.tsx
+
+import React, { useEffect } from "react";
+import { Tabs, useNavigation } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import Animated, { interpolate, Extrapolate, useAnimatedStyle } from "react-native-reanimated";
+
+import HeaderLogo from "@/components/HeaderLogo";
+import { Palettes as Colors } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import HeaderButtons from "../detection/HeaderButtons";
+import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+function TabsInner() {
+  const colorScheme = useColorScheme();
+  const theme = Colors[colorScheme ?? "light"];
+  const navigation = useNavigation();
+  const { scrollY } = useHideOnScroll();
+
+  const headerFade = useAnimatedStyle(() => {
+    const opacity = interpolate(scrollY.value, [0, 120], [1, 0], Extrapolate.CLAMP);
+    return { opacity };
+  });
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+    });
+  }, [navigation, theme]);
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: true,
+        headerTitle: "",
+        headerTintColor: theme.text,
+        // ✅ make header dark/light everywhere
+        headerStyle: { backgroundColor: theme.card },
+        tabBarActiveTintColor: theme.tint,
+        tabBarInactiveTintColor: theme.subtext,
+        tabBarStyle: { backgroundColor: theme.card, height: 60 },
+        headerLeft: () => (
+          <Animated.View style={headerFade}>
+            <HeaderLogo />
+          </Animated.View>
+        ),
+      }}
+    >
+      <Tabs.Screen
+        name="Home"
+        options={{
+          headerTitle: "",
+          tabBarIcon: ({ color }) => <Ionicons name="home" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Detection"
+        options={{
+          headerTitle: "",
+          tabBarIcon: ({ color }) => <Ionicons name="search" size={22} color={color} />,
+          headerRight: () => (
+            <Animated.View style={headerFade}>
+              <HeaderButtons />
+            </Animated.View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="Recipes"
+        options={{
+          headerTitle: "",
+          tabBarIcon: ({ color }) => <Ionicons name="book" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Storage"
+        options={{
+          headerTitle: "",
+          tabBarIcon: ({ color }) => <Ionicons name="archive" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Notifications"
+        options={{
+          headerTitle: "",
+          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Blog"
+        options={{
+          headerTitle: "",
+          tabBarIcon: ({ color }) => <Ionicons name="newspaper-outline" size={22} color={color} />,
+        }}
+      />
+    </Tabs>
+  );
+}
+
+export default function TabLayout() {
+  return (
+    <HideOnScrollProvider>
+      <TabsInner />
+    </HideOnScrollProvider>
+  );
+}
+
+
+
+// constants/config.ts
+//E:\Freshify\FreshiFy_Mobile_App_frontend\constants\config.ts
+// 👉 MUST match your backend’s LAN IP (seen in Flask logs)
+export const LAN_IP = "192.168.8.164";  // <-- change from 192.168.8.102 to 164
+export const SENSOR_PORT = 5000;
+export const IMAGE_PORT = 5001;
+export const CALC_PORT = 3000;
+
+export const SENSOR_BACKEND = `http://${LAN_IP}:${SENSOR_PORT}`;
+export const IMAGE_BACKEND  = `http://${LAN_IP}:${IMAGE_PORT}`;
+export const CALC_API_BASE  = `http://${LAN_IP}:${CALC_PORT}`;
+
+
+
+// constants/Colors.ts
+//E:\Freshify\FreshiFy_Mobile_App_frontend\constants\Colors.ts
+const primaryGreen = "#10B981";
+const red = "#EF4444";
+const orange = "#F59E0B";
+const blue = "#3B82F6";
+const grayText = "#6B7280";
+const lightBg = "#F8FAF5";
+
+// Helpful neutrals
+const borderLight = "#E5E7EB"; // slate-200
+const borderDark = "#334155";  // slate-700
+
+const Colors = {
+  light: {
+    text: "#1E293B",
+    background: lightBg,
+    tint: primaryGreen,
+    tabIconDefault: "#020202ff",
+    tabIconSelected: primaryGreen,
+    card: "#FFFFFF",
+    subtext: grayText,
+
+    // ✅ added
+    border: borderLight,
+    chipBg: "#E5E7EB",
+    chipText: "#374151",
+    overlay: "rgba(0,0,0,0.04)",
+  },
+
+  dark: {
+    text: "#fff",
+    background: "#000",
+    tint: primaryGreen,
+    tabIconDefault: "#ccc",
+    tabIconSelected: primaryGreen,
+    card: "#020202ff",
+    subtext: "#9CA3AF",
+
+    // ✅ added
+    border: borderDark,
+    chipBg: "rgba(255,255,255,0.08)",
+    chipText: "#E5E7EB",
+    overlay: "rgba(6, 54, 4, 0.92)",
+  },
+
+  // ✅ unchanged + available everywhere
+  status: {
+    fresh: primaryGreen,
+    spoiled: red,
+    warning: orange,
+    info: blue,
+    text: "#1E293B",
+  },
+
+  // ✅ handy presets for your gradient headers
+  gradients: {
+    recipes: ["#FDE68A", "#F59E0B"] as const,
+    storage: ["#60A5FA", "#2563EB"] as const,
+    blog: ["#60A5FA", "#2563EB"] as const,
+    success: [primaryGreen, "#34D399"] as const,
+  },
+} as const;
+
+export default Colors;
+export type Theme = typeof Colors.light;
+
+
+
