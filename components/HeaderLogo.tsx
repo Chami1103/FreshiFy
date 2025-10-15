@@ -24,7 +24,7 @@ type HeaderLogoProps = {
 
 export default function HeaderLogo({ size = 22, showIcon = true }: HeaderLogoProps) {
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = Colors.dark;
   const router = useRouter();
 
   // ✅ tuple for type safety
@@ -111,3 +111,4 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 });
+

@@ -1,247 +1,155 @@
+// app/(tabs)/Calendar.tsx
 import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   TouchableOpacity,
+  FlatList,
+  Modal,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { LinearGradient } from "expo-linear-gradient";
-import { Feather } from "@expo/vector-icons";
-import axios from "axios";
-import { Palettes as Colors } from "@/constants/Colors";
-import { useHideOnScroll } from "@/hooks/useHideOnScroll";
-import { SENSOR_BACKEND } from "@/constants/config";
-import LottieView from "lottie-react-native";
+import { Calendar } from "react-native-calendars";
+import { Ionicons } from "@expo/vector-icons";
+import { Palettes } from "@/constants/Colors";
 
-type HistoryItem = {
-  id: string;
-  type: "sensor" | "image";
-  food: string;
-  status: string;
-  createdAt: string;
-};
-
-const EMOJI_MAP: Record<string, string> = {
-  Apple: "🍎",
-  Banana: "🍌",
-  Tomato: "🍅",
-  "Bell Pepper": "🫑",
-  Bittergourd: "🍈",
-  Carrot: "🥕",
-  "Chicken Curry": "🍛",
-  "Dhal Curry": "🍛",
-  General_Food: "🥗",
+type FoodItem = {
+  id: number;
+  name: string;
+  date: string;
+  status: "Fresh" | "Near Expiry" | "Expired";
 };
 
 export default function CalendarScreen() {
-  const { onScroll } = useHideOnScroll();
-  const [date, setDate] = useState(new Date());
-  const [showPicker, setShowPicker] = useState(false);
-  const [data, setData] = useState<HistoryItem[]>([]);
-  const [filtered, setFiltered] = useState<HistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [markedDates, setMarkedDates] = useState<Record<string, any>>({});
+  const [modalVisible, setModalVisible] = useState<boolean>(false);
+  const [foodData, setFoodData] = useState<FoodItem[]>([]);
 
-  const fetchData = async () => {
-    try {
-      setLoading(true);
-      const res = await axios.get(`${SENSOR_BACKEND}/history?limit=100`);
-      const items = (res.data || []).map((x: any, i: number) => ({
-        id: x.id ?? x._id ?? `${i}-${x.createdAt}`,
-        type: x.type,
-        food: x.food,
-        status: x.status,
-        createdAt: x.createdAt,
-      })) as HistoryItem[];
-      setData(items);
-    } catch (err) {
-      console.warn("Calendar fetch error:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Mock data (replace with backend)
+  const data: FoodItem[] = [
+    { id: 1, name: "Tomato", date: "2025-10-12", status: "Fresh" },
+    { id: 2, name: "Banana", date: "2025-10-13", status: "Near Expiry" },
+    { id: 3, name: "Fish Curry", date: "2025-10-14", status: "Expired" },
+  ];
 
   useEffect(() => {
-    fetchData();
+    const marked: Record<string, any> = {};
+    data.forEach((item) => {
+      marked[item.date] = {
+        marked: true,
+        dotColor:
+          item.status === "Fresh"
+            ? Palettes.light.statusFresh
+            : item.status === "Near Expiry"
+            ? Palettes.light.statusWarning
+            : Palettes.light.statusSpoiled,
+      };
+    });
+    setMarkedDates(marked);
   }, []);
 
-  useEffect(() => {
-    const selDate = date.toISOString().split("T")[0];
-    setFiltered(data.filter((item) => item.createdAt?.startsWith(selDate)));
-  }, [date, data]);
-
-  const renderCard = ({ item }: { item: HistoryItem }) => {
-    const emoji = EMOJI_MAP[item.food] || "🍴";
-    const time = new Date(item.createdAt).toLocaleTimeString();
-    const isFresh = item.status?.toLowerCase() === "fresh";
-    const cardColor = isFresh ? "#ECFDF5" : "#FEF2F2";
-
-    return (
-      <View style={[styles.card, { backgroundColor: cardColor }]}>
-        <View style={styles.emojiWrap}>
-          <Text style={styles.emoji}>{emoji}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.food}>{item.food}</Text>
-          <Text
-            style={[
-              styles.status,
-              { color: isFresh ? "#047857" : "#B91C1C" },
-            ]}
-          >
-            {item.status}
-          </Text>
-          <Text style={styles.time}>{time}</Text>
-        </View>
-      </View>
-    );
+  const handleDayPress = (day: any) => {
+    setSelectedDate(day.dateString);
+    const selectedItems = data.filter((item) => item.date === day.dateString);
+    setFoodData(selectedItems);
+    setModalVisible(true);
   };
 
-  const EmptyView = () => (
-    <View style={styles.emptyBox}>
-      <LottieView
-        source={require("@/assets/animations/empty.json")}
-        autoPlay
-        loop
-        style={{ width: 150, height: 150 }}
-      />
-      <Text style={styles.emptyText}>No records found for this date.</Text>
-    </View>
-  );
-
   return (
-    <View style={{ flex: 1, backgroundColor: Colors.light.background }}>
-      {/* Header */}
-      <LinearGradient
-        colors={["#10b981", "#3b82f6"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.header}
-      >
-        <Text style={styles.headerTitle}>📅 Calendar History</Text>
-        <Text style={styles.headerSubtitle}>
-          View all scans filtered by date
-        </Text>
-      </LinearGradient>
+    <View style={styles.container}>
+      <Calendar
+        markedDates={markedDates}
+        onDayPress={handleDayPress}
+        theme={{
+          calendarBackground: Palettes.light.background,
+          dayTextColor: Palettes.light.text,
+          monthTextColor: Palettes.light.tint,
+          arrowColor: Palettes.light.tint,
+        }}
+      />
 
-      {/* Date Picker */}
-      <View style={styles.dateWrap}>
-        <TouchableOpacity
-          style={styles.dateButton}
-          onPress={() => setShowPicker(true)}
-        >
-          <Feather name="calendar" size={18} color="#10b981" />
-          <Text style={styles.dateText}>{date.toDateString()}</Text>
-        </TouchableOpacity>
-
-        {showPicker && (
-          <DateTimePicker
-            value={date}
-            mode="date"
-            display="default"
-            onChange={(_, d) => {
-              setShowPicker(false);
-              if (d) setDate(d);
-            }}
-          />
-        )}
-      </View>
-
-      {/* FlatList - no ScrollView wrapper, fixed nested list warning */}
-      {loading ? (
-        <View style={styles.loadingBox}>
-          <LottieView
-            source={require("@/assets/animations/processing.json")}
-            autoPlay
-            loop
-            style={{ width: 160, height: 160 }}
-          />
-          <Text style={styles.loadingText}>Loading records...</Text>
+      {/* Modal for food items on selected day */}
+      <Modal visible={modalVisible} transparent animationType="slide">
+        <View style={styles.modalContainer}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Food on {selectedDate}</Text>
+            <FlatList
+              data={foodData}
+              keyExtractor={(item) => item.id.toString()}
+              renderItem={({ item }) => (
+                <View style={styles.itemBox}>
+                  <Text style={styles.itemName}>{item.name}</Text>
+                  <Text style={styles.itemStatus}>{item.status}</Text>
+                </View>
+              )}
+              ListEmptyComponent={
+                <Text style={styles.emptyText}>No food recorded</Text>
+              }
+            />
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={() => setModalVisible(false)}
+            >
+              <Ionicons name="close" size={24} color="#fff" />
+            </TouchableOpacity>
+          </View>
         </View>
-      ) : (
-        <FlatList
-          data={filtered}
-          keyExtractor={(item) => item.id}
-          renderItem={renderCard}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          contentContainerStyle={{ padding: 16, paddingBottom: 80 }}
-          ListEmptyComponent={<EmptyView />}
-        />
-      )}
+      </Modal>
+
+      {/* Add Button */}
+      <TouchableOpacity style={styles.addButton}>
+        <Ionicons name="add" size={28} color="#fff" />
+      </TouchableOpacity>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingTop: 60,
-    paddingBottom: 20,
-    paddingHorizontal: 20,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: "#fff",
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: "#f0fdf4",
-    marginTop: 4,
-  },
-  dateWrap: {
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderColor: "#E5E7EB",
-  },
-  dateButton: {
-    flexDirection: "row",
-    alignItems: "center",
+  container: { flex: 1, backgroundColor: Palettes.light.background },
+  modalContainer: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#10b981",
-    borderRadius: 10,
-    paddingVertical: 10,
-    backgroundColor: "#ECFDF5",
-    gap: 8,
-  },
-  dateText: { fontSize: 15, fontWeight: "600", color: "#065f46" },
-
-  card: {
-    flexDirection: "row",
     alignItems: "center",
-    borderRadius: 14,
-    padding: 14,
+  },
+  modalBox: {
+    width: "85%",
+    backgroundColor: Palettes.light.card,
+    borderRadius: 20,
+    padding: 20,
+  },
+  modalTitle: {
+    color: Palettes.light.text,
+    fontSize: 18,
+    fontWeight: "bold",
     marginBottom: 10,
-    elevation: 2,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
   },
-  emojiWrap: {
-    width: 56,
-    height: 56,
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
-    elevation: 1,
+  itemBox: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginVertical: 5,
   },
-  emoji: { fontSize: 30 },
-  food: { fontSize: 16, fontWeight: "700", color: "#111827" },
-  status: { fontSize: 14, fontWeight: "600", marginTop: 2 },
-  time: { fontSize: 12, color: "#6b7280", marginTop: 2 },
-
-  loadingBox: { flex: 1, alignItems: "center", justifyContent: "center" },
-  loadingText: { color: "#6b7280", marginTop: 8, fontWeight: "500" },
-  emptyBox: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 50,
+  itemName: { color: Palettes.light.text },
+  itemStatus: { color: Palettes.light.subtext },
+  emptyText: {
+    color: Palettes.light.subtext,
+    textAlign: "center",
+    marginTop: 10,
   },
-  emptyText: { color: "#6b7280", fontSize: 14, marginTop: 8 },
+  closeButton: {
+    alignSelf: "center",
+    marginTop: 15,
+    backgroundColor: Palettes.light.tint,
+    padding: 10,
+    borderRadius: 50,
+  },
+  addButton: {
+    position: "absolute",
+    right: 20,
+    bottom: 20,
+    backgroundColor: Palettes.light.tint,
+    borderRadius: 50,
+    padding: 15,
+  },
 });
+

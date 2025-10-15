@@ -94,3 +94,4 @@ const styles = StyleSheet.create({
   recipeTitle: { fontSize: 18, fontWeight: "700", color: "#7C2D12" },
   recipeDesc: { fontSize: 14, color: "#78350F" },
 });
+

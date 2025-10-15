@@ -33,7 +33,7 @@ const HEADER_GRADIENT = ["#60A5FA", "#2563EB"] as const;
 
 export default function BlogListScreen() {
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
   const { onScroll } = useHideOnScroll(); // from Reanimated hook (OK for Animated.FlatList)
   const router = useRouter();
 
@@ -162,3 +162,4 @@ const styles = StyleSheet.create({
   snippet: { fontSize: 14, marginBottom: 8 },
   meta: { fontSize: 12 },
 });
+

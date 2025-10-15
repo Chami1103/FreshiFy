@@ -10,7 +10,7 @@ import { useHideOnScroll } from "@/hooks/useHideOnScroll";
 
 export default function DetectionSubLayout() {
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = Colors.light;
   const navigation = useNavigation();
   const { showHeader } = useHideOnScroll();
 
@@ -62,3 +62,4 @@ export default function DetectionSubLayout() {
     />
   );
 }
+

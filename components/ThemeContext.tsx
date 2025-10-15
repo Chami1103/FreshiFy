@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, ReactNode } from "react";
 import { PaletteName, Palettes } from "../constants/Colors";
 
 type ThemeContextType = {
-  palette: (typeof Palettes)[PaletteName]; // ✅ allows any palette, not just .default
+  palette: (typeof Palettes)[PaletteName]; // ✅ allows any palette, not just .light
   paletteName: PaletteName;
   setPalette: (name: PaletteName) => void;
 };
@@ -27,3 +27,4 @@ export const useTheme = (): ThemeContextType => {
   if (!ctx) throw new Error("<useTheme> must be used inside <ThemeProvider>");
   return ctx;
 };
+

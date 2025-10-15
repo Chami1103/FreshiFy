@@ -4,7 +4,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { BlurView } from "expo-blur";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
 
-import Colors from "@/constants/Colors";
+import { Palettes as Colors } from "@/constants/Colors";
 import { useColorScheme } from "@/components/useColorScheme";
 import { useHideOnScroll } from "@/hooks/useHideOnScroll";
 
@@ -18,7 +18,7 @@ const storedFoods = [
 
 export default function StorageScreen() {
   const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme ?? "light"];
+  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
   const { onScroll, showHeader } = useHideOnScroll();
 
   // Header fade animation
@@ -96,3 +96,4 @@ const styles = StyleSheet.create({
   itemName: { fontSize: 18, fontWeight: "700", color: "#1E3A8A" },
   itemInfo: { fontSize: 14, color: "#475569" },
 });
+

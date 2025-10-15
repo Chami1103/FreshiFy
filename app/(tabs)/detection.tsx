@@ -137,7 +137,7 @@ export default function DetectionScreen() {
   const { onScroll } = useHideOnScroll();
 
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
   const gradientColors =
     colorScheme === "dark" ? (["#34D399", "#6EE7B7"] as const) : (["#10B981", "lightgreen"] as const);
 
@@ -507,3 +507,4 @@ pill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 16 },
 centerBox: { justifyContent: "center", alignItems: "center", height: 120 },
 processingText: { marginTop: 8, fontWeight: "700", color: Colors.light.subtext },
 });
+

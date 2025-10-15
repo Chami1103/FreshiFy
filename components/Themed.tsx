@@ -1,11 +1,4 @@
-/**
- * Learn more about Light and Dark modes:
- * https://docs.expo.io/guides/color-schemes/
- */
-//E:\Freshify\FreshiFy_Mobile_App_frontend\components\Themed.tsx
-
 import { Text as DefaultText, View as DefaultView } from 'react-native';
-
 import { Palettes as Colors } from '@/constants/Colors';
 import { useColorScheme } from './useColorScheme';
 
@@ -19,28 +12,28 @@ export type ViewProps = ThemeProps & DefaultView['props'];
 
 export function useThemeColor(
   props: { light?: string; dark?: string },
-  colorName: keyof typeof Colors.default
+  colorName: keyof typeof Colors.light
 ) {
-  // Prefer explicit overrides when provided (light/dark props)
   const scheme = useColorScheme() ?? 'light';
+  const palette = scheme === 'dark' ? Colors.dark : Colors.light;
+
+  // Prefer explicit overrides when provided
   const colorFromProps = scheme === 'dark' ? props.dark : props.light;
-
-  if (colorFromProps) return colorFromProps;
-
-  // Single-theme mode: use default palette to avoid indexing by dynamic keys
-  return Colors.default[colorName as keyof typeof Colors.default] as string;
+  return colorFromProps ?? palette[colorName];
 }
 
 export function Text(props: TextProps) {
   const { style, lightColor, darkColor, ...otherProps } = props;
   const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
-
   return <DefaultText style={[{ color }, style]} {...otherProps} />;
 }
 
 export function View(props: ViewProps) {
   const { style, lightColor, darkColor, ...otherProps } = props;
-  const backgroundColor = useThemeColor({ light: lightColor, dark: darkColor }, 'background');
-
+  const backgroundColor = useThemeColor(
+    { light: lightColor, dark: darkColor },
+    'background'
+  );
   return <DefaultView style={[{ backgroundColor }, style]} {...otherProps} />;
 }
+

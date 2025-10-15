@@ -10,7 +10,7 @@ import { useColorScheme } from "@/components/useColorScheme";
 export default function HeaderButtons() {
   const router = useRouter();
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = Colors.light;
 
   return (
     <View style={styles.container}>
@@ -30,3 +30,4 @@ export default function HeaderButtons() {
 const styles = StyleSheet.create({
   container: { flexDirection: "row", alignItems: "center", gap: 25, marginRight: 18 },
 });
+

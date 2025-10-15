@@ -48,3 +48,4 @@ export const useScans = (): ScanContextType => {
   if (!ctx) throw new Error("useScans must be used inside <ScanProvider>");
   return ctx;
 };
+

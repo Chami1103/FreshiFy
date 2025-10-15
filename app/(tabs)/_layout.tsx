@@ -13,7 +13,7 @@ import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
 
 function TabsInner() {
   const colorScheme = useColorScheme();
-  const theme = colorScheme && Palettes[colorScheme] ? Palettes[colorScheme] : Palettes.default;
+  const theme = colorScheme && Palettes[colorScheme] ? Palettes[colorScheme] : Palettes.dark;
   const navigation = useNavigation();
   const { scrollY } = useHideOnScroll();
 
@@ -100,3 +100,4 @@ export default function TabLayout() {
     </HideOnScrollProvider>
   );
 }
+

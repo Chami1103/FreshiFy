@@ -354,7 +354,7 @@ const cap = (s?: string | null) =>
 // ===== Component =====
 export default function HomeTab() {
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = Colors.light;
   const { onScroll } = useHideOnScroll();
 
   const [loading, setLoading] = useState(true);
@@ -704,7 +704,7 @@ export default function DetectionScreen() {
   const { onScroll } = useHideOnScroll();
 
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = Colors.light;
   const gradientColors =
     colorScheme === "dark" ? (["#34D399", "#6EE7B7"] as const) : (["#10B981", "lightgreen"] as const);
 
@@ -1405,7 +1405,7 @@ import React, { createContext, useContext, useState, ReactNode } from "react";
 import { PaletteName, Palettes } from "../constants/Colors";
 
 type ThemeContextType = {
-  palette: (typeof Palettes)[PaletteName]; // ✅ allows any palette, not just .default
+  palette: (typeof Palettes)[PaletteName]; // ✅ allows any palette, not just .light
   paletteName: PaletteName;
   setPalette: (name: PaletteName) => void;
 };
@@ -1452,7 +1452,7 @@ export type ViewProps = ThemeProps & DefaultView['props'];
 
 export function useThemeColor(
   props: { light?: string; dark?: string },
-  colorName: keyof typeof Colors.default
+  colorName: keyof typeof Colors.light
 ) {
   // Prefer explicit overrides when provided (light/dark props)
   const scheme = useColorScheme() ?? 'light';
@@ -1461,7 +1461,7 @@ export function useThemeColor(
   if (colorFromProps) return colorFromProps;
 
   // Single-theme mode: use default palette to avoid indexing by dynamic keys
-  return Colors.default[colorName as keyof typeof Colors.default] as string;
+  return Colors.light[colorName as keyof typeof Colors.light] as string;
 }
 
 export function Text(props: TextProps) {

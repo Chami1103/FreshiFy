@@ -16,7 +16,7 @@ type Props = {
 
 export default function AnimatedTabIcon({ name, focused, label, size = 22 }: Props) {
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = Colors.light;
 
   const scale = useSharedValue(1);
   const opacity = useSharedValue(0.7);
@@ -47,3 +47,4 @@ const styles = StyleSheet.create({
   wrap: { alignItems: "center", justifyContent: "center" },
   label: { fontSize: 11, marginTop: 2, fontWeight: "700" },
 });
+

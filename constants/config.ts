@@ -1,6 +1,7 @@
 // 👉 Set this to the machine that runs your Flask backends.
 //E:\Freshify\FreshiFy_Mobile_App_frontend\constants\config.ts
 
+//config.ts
 export const LAN_IP = "192.168.8.102";
 
 export const SENSOR_PORT = 5000;
@@ -32,3 +33,4 @@ export const BLOGS_API = `${NOTIFY_BACKEND}/api/blogs`;
 
 // ✅ NEW: point calculator screen at the notify server (it will host the endpoints below)
 export const CALC_API_BASE = NOTIFY_BACKEND;
+

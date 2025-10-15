@@ -58,7 +58,7 @@ const cap = (s?: string | null) =>
 // ===== Component =====
 export default function HomeTab() {
   const colorScheme = useColorScheme();
-  const theme = Colors.default;
+  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
   const { onScroll } = useHideOnScroll();
 
   const [loading, setLoading] = useState(true);
@@ -265,3 +265,4 @@ const styles = StyleSheet.create({
   checkStatus: { fontSize: 14, fontWeight: "700", marginTop: 2 },
   checkDate: { fontSize: 12, marginTop: 2 },
 });
+

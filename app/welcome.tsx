@@ -188,3 +188,4 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: { color: "#fff", fontSize: 18, fontWeight: "700" },
 });
+

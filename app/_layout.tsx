@@ -8,7 +8,7 @@ import { Palettes } from "@/constants/Colors";
 
 export default function RootLayout() {
   const scheme = useColorScheme(); // "light" | "dark" | undefined
-  const theme = scheme && Palettes[scheme] ? Palettes[scheme] : Palettes.default;
+  const theme = scheme && Palettes[scheme] ? Palettes[scheme] : Palettes.light;
 
   return (
     <ScanProvider>
@@ -25,3 +25,4 @@ export default function RootLayout() {
     </ScanProvider>
   );
 }
+

@@ -7,3 +7,4 @@
 export function useClientOnlyValue<T>(serverValue: T, clientValue: T): T {
   return clientValue;
 }
+

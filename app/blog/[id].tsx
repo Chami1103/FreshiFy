@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { View, Text, StyleSheet, ActivityIndicator, Image } from "react-native";
 import Animated from "react-native-reanimated";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import Colors from "@/constants/Colors";
+import { Palettes as Colors } from "@/constants/Colors";
 import { useColorScheme } from "@/components/useColorScheme";
 import { useHideOnScroll } from "@/hooks/useHideOnScroll";
 import { BLOGS_API, NOTIFY_BACKEND } from "@/constants/config";
@@ -24,7 +24,7 @@ export default function BlogDetails() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme ?? "light"];
+  const theme = colorScheme === "light" ? Colors.dark : Colors.light;
   const { onScroll } = useHideOnScroll();
 
   const [post, setPost] = useState<Blog | null>(null);
