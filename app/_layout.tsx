@@ -1,28 +1,20 @@
 import React from "react";
-import { View } from "react-native"; // <-- use View
 import { Slot } from "expo-router";
+import { ThemeProvider } from "@/context/ThemeContext";
+import { ToastProvider } from "@/context/ToastContext";
 import { ScanProvider } from "@/context/ScanContext";
 import { HideOnScrollProvider } from "@/hooks/useHideOnScroll";
-import { useColorScheme } from "@/components/useColorScheme";
-import { Palettes } from "@/constants/Colors";
 
 export default function RootLayout() {
-  const scheme = useColorScheme(); // "light" | "dark" | undefined
-  const theme = scheme && Palettes[scheme] ? Palettes[scheme] : Palettes.light;
-
   return (
-    <ScanProvider>
-      <HideOnScrollProvider>
-        <View
-          style={{
-            backgroundColor: theme.background,
-            flex: 1, // fills the whole screen
-          }}
-        >
-          <Slot />
-        </View>
-      </HideOnScrollProvider>
-    </ScanProvider>
+    <ThemeProvider>
+      <ToastProvider>
+        <ScanProvider>
+          <HideOnScrollProvider>
+            <Slot />
+          </HideOnScrollProvider>
+        </ScanProvider>
+      </ToastProvider>
+    </ThemeProvider>
   );
 }
-

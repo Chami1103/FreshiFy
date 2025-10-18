@@ -1,3 +1,4 @@
+//E:\Freshify\FreshiFy_Mobile_App_frontend\components\Themed.tsx
 import { Text as DefaultText, View as DefaultView } from 'react-native';
 import { Palettes as Colors } from '@/constants/Colors';
 import { useColorScheme } from './useColorScheme';

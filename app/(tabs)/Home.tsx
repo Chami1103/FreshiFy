@@ -13,7 +13,7 @@ import { Palettes as Colors } from "@/constants/Colors";
 import { useColorScheme } from "@/components/useColorScheme";
 import { StatusBar } from "expo-status-bar";
 import { useHideOnScroll } from "@/hooks/useHideOnScroll";
-
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import { SENSOR_BACKEND, IMAGE_BACKEND } from "@/constants/config";
 
 // ===== Types =====
@@ -57,8 +57,10 @@ const cap = (s?: string | null) =>
 
 // ===== Component =====
 export default function HomeTab() {
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
+  //const colorScheme = useColorScheme();
+  //const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
+  
+const {theme } = useTheme();
   const { onScroll } = useHideOnScroll();
 
   const [loading, setLoading] = useState(true);

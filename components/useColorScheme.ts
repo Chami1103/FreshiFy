@@ -1,12 +1,12 @@
+// components/useColorScheme.ts
 import { useColorScheme as _useColorScheme } from "react-native";
 
 /**
- * Hook to get the system color scheme ("light" | "dark").
- * Wraps React Native's useColorScheme so we can easily swap themes.
+ * Returns the system color scheme ("light" | "dark").
+ * Falls back to "light" if undefined (like on web).
  */
 export function useColorScheme(): "light" | "dark" {
   return _useColorScheme() ?? "light";
 }
 
-
-
+export default useColorScheme;

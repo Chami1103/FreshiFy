@@ -1,0 +1,1 @@
+npx tsc --noEmit - Can use that checking the eror  have in code  before run

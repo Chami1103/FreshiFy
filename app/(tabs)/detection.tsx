@@ -1,16 +1,14 @@
-// app/(tabs)/Detection.tsx
-
 import React, { useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Alert,
+  Image,
   Switch,
 } from "react-native";
-import * as RNAnimated from "react-native"; // for Toast animation only
-import Animated from "react-native-reanimated"; // for ScrollView
+import * as RNAnimated from "react-native";
+import Animated from "react-native-reanimated";
 import * as ImagePicker from "expo-image-picker";
 import axios from "axios";
 import LottieView from "lottie-react-native";
@@ -18,16 +16,15 @@ import { LinearGradient } from "expo-linear-gradient";
 import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { Ionicons } from "@expo/vector-icons";
 import MaskedView from "@react-native-masked-view/masked-view";
-import { useRouter, useNavigation } from "expo-router";
+import { useNavigation } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 
 import Colors from "@/constants/Colors";
-import { useColorScheme } from "@/components/useColorScheme";
 import { useScans } from "@/context/ScanContext";
 import HeaderButtons from "../detection/HeaderButtons";
 import { useHideOnScroll } from "@/hooks/useHideOnScroll";
-
 import { SENSOR_BACKEND, IMAGE_BACKEND } from "@/constants/config";
+import { useTheme } from "@/context/ThemeContext";
 
 type LiveResp = { nh3: number | null; createdAt: string | null };
 type PredictImageResult = {
@@ -35,6 +32,7 @@ type PredictImageResult = {
   Status: string;
   DateTime: string;
   File: string;
+  ImageURL: string;
   Source: "upload" | "capture";
 };
 type PredictSensorResp = {
@@ -47,27 +45,15 @@ type PredictSensorResp = {
   mode: "live" | "check";
 };
 
-// --- local status colors for StatusPill ---
 const STATUS_COLORS = {
-  fresh: "#22C55E",   // green
-  spoiled: "#EF4444", // red
-  warning: "#FACC15", // yellow
+  fresh: "#22C55E",
+  spoiled: "#EF4444",
+  warning: "#FACC15",
 } as const;
 
-// Toast using RN's Animated (not Reanimated)
-function Toast({
-  visible,
-  success,
-  message,
-  onHide,
-}: {
-  visible: boolean;
-  success: boolean;
-  message: string;
-  onHide: () => void;
-}) {
+// Toast Component
+function Toast({ visible, success, message, onHide }: any) {
   const slideAnim = useRef(new RNAnimated.Animated.Value(-100)).current;
-
   useEffect(() => {
     if (visible) {
       RNAnimated.Animated.timing(slideAnim, {
@@ -75,7 +61,6 @@ function Toast({
         duration: 300,
         useNativeDriver: true,
       }).start();
-
       const timer = setTimeout(() => {
         RNAnimated.Animated.timing(slideAnim, {
           toValue: -100,
@@ -83,13 +68,11 @@ function Toast({
           useNativeDriver: true,
         }).start(onHide);
       }, 2000);
-
       return () => clearTimeout(timer);
     }
   }, [visible]);
 
   if (!visible) return null;
-
   return (
     <RNAnimated.Animated.View
       style={[
@@ -111,7 +94,6 @@ function Toast({
     </RNAnimated.Animated.View>
   );
 }
-
 const toastStyles = StyleSheet.create({
   toast: {
     flexDirection: "row",
@@ -131,24 +113,23 @@ const toastStyles = StyleSheet.create({
 });
 
 export default function DetectionScreen() {
-  const router = useRouter();
   const navigation = useNavigation();
   const { addScan } = useScans();
   const { onScroll } = useHideOnScroll();
+  const { theme } = useTheme();
 
-  const colorScheme = useColorScheme();
-  const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
   const gradientColors =
-    colorScheme === "dark" ? (["#34D399", "#6EE7B7"] as const) : (["#10B981", "lightgreen"] as const);
+    theme.name === "dark"
+      ? (["#34D399", "#6EE7B7"] as const)
+      : (["#10B981", "lightgreen"] as const);
 
-  const [liveOn, setLiveOn] = useState<boolean>(true);
+  const [liveOn, setLiveOn] = useState(true);
   const [liveNH3, setLiveNH3] = useState<number | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollRef = useRef<NodeJS.Timeout | null>(null);
 
-  const [busy, setBusy] = useState<boolean>(false);
-  const [results, setResults] = useState<Array<{ label: string; value: string }>>([]);
-  const [phase, setPhase] = useState<"idle" | "image" | "capture" | "sensor">("idle");
-
+  const [busy, setBusy] = useState(false);
+  const [results, setResults] = useState<PredictImageResult[]>([]);
+  const [sensorResult, setSensorResult] = useState<PredictSensorResp | null>(null);
   const [toastVisible, setToastVisible] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
   const [toastSuccess, setToastSuccess] = useState(true);
@@ -178,7 +159,7 @@ export default function DetectionScreen() {
     });
   }, [navigation, theme, gradientColors]);
 
-  // live polling
+  // ---- Live NH3 Polling ----
   useEffect(() => {
     if (liveOn) startLivePolling();
     else stopLivePolling();
@@ -201,27 +182,17 @@ export default function DetectionScreen() {
     }
   };
 
-  // --- ImagePicker cross-SDK compat shim ---
-  const buildPickerOptions = (): ImagePicker.ImagePickerOptions => {
-    const anyPicker = ImagePicker as any;
-    const hasNew = !!anyPicker?.MediaType?.Images; // SDK 51+ style
-    const mediaTypes = hasNew
-      ? [anyPicker.MediaType.Images]
-      : ImagePicker.MediaTypeOptions.Images;
-
-    return {
+  // ---- Image Picker ----
+  const pickImages = async (from: "upload" | "capture") => {
+    const options: ImagePicker.ImagePickerOptions = {
       allowsEditing: false,
       quality: 0.8,
-      mediaTypes: mediaTypes as any,
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
     };
-  };
-
-  const pickImages = async (from: "upload" | "capture") => {
-    const options = buildPickerOptions();
     const picked =
       from === "capture"
-        ? await ImagePicker.launchCameraAsync(options as any)
-        : await ImagePicker.launchImageLibraryAsync(options as any);
+        ? await ImagePicker.launchCameraAsync(options)
+        : await ImagePicker.launchImageLibraryAsync(options);
     if ((picked as any).canceled) return [];
     return (picked as any).assets?.slice(0, 4) || [];
   };
@@ -230,112 +201,60 @@ export default function DetectionScreen() {
     if (!assets.length) return;
     setBusy(true);
     setResults([]);
-    setPhase(source === "upload" ? "image" : "capture");
     try {
       const form = new FormData();
       for (const a of assets) {
-        const uri = a.uri;
-        const name = (uri.split("/").pop() || `image_${Date.now()}.jpg`).replace(/\?.*$/, "");
-        form.append("images", { uri, name, type: "image/jpeg" } as any);
+        const name = (a.uri.split("/").pop() || `image_${Date.now()}.jpg`).replace(/\?.*$/, "");
+        form.append("images", { uri: a.uri, name, type: "image/jpeg" } as any);
       }
       form.append("source", source);
-
       const { data } = await axios.post<{ count: number; results: PredictImageResult[] }>(
         `${IMAGE_BACKEND}/predict-image`,
         form,
         { headers: { "Content-Type": "multipart/form-data" } }
       );
-
-      const rows = (data?.results || []).flatMap((r) => [
-        { label: "Food", value: r.Fruit },
-        { label: "Status", value: r.Status },
-        { label: "Time", value: r.DateTime },
-        { label: "File", value: r.File },
-      ]);
-      setResults(rows);
+      setResults(data.results || []);
       showToast("Image analyzed", true);
-    } catch (e) {
+    } catch {
       showToast("Failed, try again", false);
     } finally {
       setBusy(false);
-      setPhase("idle");
     }
   };
 
-  const handleUploadImage = async () => {
-    const assets = await pickImages("upload");
-    await postImages(assets, "upload");
-  };
-  const handleCaptureImage = async () => {
-    const assets = await pickImages("capture");
-    await postImages(assets, "capture");
-  };
+  const handleUploadImage = async () => postImages(await pickImages("upload"), "upload");
+  const handleCaptureImage = async () => postImages(await pickImages("capture"), "capture");
 
-  const getLatestRGBFromHistory = async (): Promise<number[]> => {
-    try {
-      const { data } = await axios.get<any[]>(`${SENSOR_BACKEND}/history?limit=10`);
-      const sensor = (data || []).find((d) => d.type === "sensor" && Array.isArray(d.rgb));
-      if (sensor?.rgb?.length === 3) return sensor.rgb.map((x: any) => Number(x));
-    } catch {}
-    return [0, 0, 0];
-  };
-
-  const getLatestNH3 = async (): Promise<number | null> => {
-    try {
-      const { data } = await axios.get<LiveResp>(`${SENSOR_BACKEND}/live-nh3`);
-      if (data?.nh3 != null) return Number(data.nh3);
-    } catch {}
-    return null;
-  };
-
-  const handleCheckInSensor = async () => {
+  // ---- NEW: Check In Sensor ----
+  const handleCheckSensor = async () => {
     setBusy(true);
-    setResults([]);
-    setPhase("sensor");
+    setSensorResult(null);
     try {
-      const [nh3, rgb] = await Promise.all([getLatestNH3(), getLatestRGBFromHistory()]);
-      if (nh3 == null) {
-        Alert.alert("No Data", "No live NH₃ value yet. Wait a few seconds.");
-        setBusy(false);
-        setPhase("idle");
-        return;
-      }
-      const body = { nh3, r: rgb[0], g: rgb[1], b: rgb[2], c: 0, mode: "check" };
-      const { data } = await axios.post<PredictSensorResp>(`${SENSOR_BACKEND}/predict-sensor`, body);
-
-      setResults([
-        { label: "Food", value: data.Food },
-        { label: "Status", value: data.Status },
-        { label: "NH₃", value: String(data.NH3) },
-        { label: "RGB", value: JSON.stringify(data.RGB) },
-        { label: "Mode", value: data.mode },
-        { label: "Time", value: data.DateTime },
-      ]);
-
-      addScan({
-        id: `${data.DateTime}_check`,
-        type: "sensor",
-        food: data.Food,
-        status: capitalize(data.Status),
-        nh3: data.NH3,
-        date: data.DateTime,
-      });
-      showToast("Successfully", true);
-    } catch (e) {
-      showToast("Failed, try again", false);
+      const payload = {
+        nh3: liveNH3 || 0,
+        r: 120,
+        g: 130,
+        b: 140,
+        c: 0,
+        mode: "check",
+      };
+      const { data } = await axios.post<PredictSensorResp>(`${SENSOR_BACKEND}/predict-sensor`, payload);
+      setSensorResult(data);
+      showToast(`Sensor Checked: ${data.Status}`, true);
+    } catch {
+      showToast("Sensor check failed", false);
     } finally {
       setBusy(false);
-      setPhase("idle");
     }
   };
 
-  // --- StatusPill updated ---
+  // ---- Status Pill ----
   const StatusPill = ({ status }: { status: string }) => {
     const s = status.toLowerCase();
     const bg = STATUS_COLORS[s as keyof typeof STATUS_COLORS] || STATUS_COLORS.warning;
     return (
       <View style={[styles.pill, { backgroundColor: bg }]}>
-        <Text style={{ color: "#fff", fontWeight: "800" }}>{capitalize(status)}</Text>
+        <Text style={{ color: "#fff", fontWeight: "800" }}>{status}</Text>
       </View>
     );
   };
@@ -375,25 +294,13 @@ export default function DetectionScreen() {
     </TouchableOpacity>
   );
 
-  const processingLabel =
-    phase === "image"
-      ? "Processing uploaded image…"
-      : phase === "capture"
-      ? "Analyzing captured photo…"
-      : phase === "sensor"
-      ? "Checking sensor data…"
-      : "Processing…";
-
   return (
     <Animated.ScrollView
       style={[styles.root, { backgroundColor: Colors.light.background }]}
       onScroll={onScroll}
       scrollEventThrottle={16}
-      bounces
-      showsVerticalScrollIndicator={false}
     >
       <StatusBar hidden animated hideTransitionAnimation="fade" />
-
       <Toast
         visible={toastVisible}
         success={toastSuccess}
@@ -424,11 +331,18 @@ export default function DetectionScreen() {
           <ActionButton icon="camera" label="Capture Image" onPress={handleCaptureImage} primary disabled={busy} />
           <ActionButton icon="upload" label="Upload Image" onPress={handleUploadImage} disabled={busy} />
         </View>
+
         <View style={styles.row}>
-          <ActionButton icon="microchip" label="Check In Sensor" onPress={handleCheckInSensor} primary disabled={busy} />
+          <ActionButton
+            icon="microchip"
+            label="Check In Sensor"
+            onPress={handleCheckSensor}
+            primary
+            disabled={busy}
+          />
         </View>
 
-        <Text style={styles.sectionTitle}>🧾 Output</Text>
+        <Text style={styles.sectionTitle}>🧾 Results</Text>
         <View style={styles.outputCard}>
           {busy ? (
             <View style={styles.centerBox}>
@@ -438,26 +352,28 @@ export default function DetectionScreen() {
                 loop
                 style={{ width: 180, height: 180 }}
               />
-              <Text style={styles.processingText}>{processingLabel}</Text>
+              <Text style={styles.processingText}>Processing...</Text>
             </View>
-          ) : results.length === 0 ? (
-            <Text style={styles.subtext}>No output yet — run a scan to see results.</Text>
-          ) : (
-            <View accessibilityRole="list">
-              {results.map((item, i) => (
-                <View key={i}>
-                  <View style={styles.resultRow}>
-                    <Text style={styles.resultLabel}>{item.label}</Text>
-                    {item.label.toLowerCase() === "status" ? (
-                      <StatusPill status={item.value} />
-                    ) : (
-                      <Text style={styles.resultValue}>{item.value}</Text>
-                    )}
-                  </View>
-                  {i < results.length - 1 && <View style={styles.sep} />}
+          ) : sensorResult ? (
+            <View style={styles.previewCard}>
+              <Text style={styles.previewTitle}>{sensorResult.Food}</Text>
+              <StatusPill status={sensorResult.Status} />
+              <Text style={styles.previewTime}>{sensorResult.DateTime}</Text>
+              <Text style={styles.previewTime}>NH₃: {sensorResult.NH3.toFixed(2)} ppm</Text>
+            </View>
+          ) : results.length > 0 ? (
+            <View style={styles.previewGrid}>
+              {results.map((r, i) => (
+                <View key={i} style={styles.previewCard}>
+                  <Image source={{ uri: r.ImageURL }} style={styles.previewImage} />
+                  <Text style={styles.previewTitle}>{r.Fruit}</Text>
+                  <StatusPill status={r.Status} />
+                  <Text style={styles.previewTime}>{r.DateTime}</Text>
                 </View>
               ))}
             </View>
+          ) : (
+            <Text style={styles.subtext}>No output yet — run a scan or sensor check.</Text>
           )}
         </View>
       </View>
@@ -465,13 +381,9 @@ export default function DetectionScreen() {
   );
 }
 
-const capitalize = (s: string) =>
-  s?.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : s;
-
 const styles = StyleSheet.create({
   root: { flex: 1 },
   container: { flex: 1, padding: 16 },
-
   logoContainer: { flexDirection: "row", alignItems: "center", marginLeft: 10 },
   logoText: { fontSize: 22, fontWeight: "900", letterSpacing: 0.5 },
 
@@ -489,22 +401,35 @@ const styles = StyleSheet.create({
   liveValue: { fontSize: 32, fontWeight: "900", color: Colors.light.tint, marginTop: 6 },
   hintText: { color: Colors.light.subtext, marginTop: 4, fontSize: 12 },
 
-  sectionTitle: { marginTop: 4, marginBottom: 8, fontSize: 16, fontWeight: "800", color:Colors.light.text },
-row: { flexDirection: "row", gap: 12, marginBottom: 12, flexWrap: "wrap" },
-actionBtn: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
-actionBtnPrimary: { backgroundColor: Colors.light.tint },
-actionBtnSecondary: { backgroundColor: "#F3F4F6" },
-actionBtnDisabled: { opacity: 0.5 },
-actionText: { fontWeight: "700" },
+  sectionTitle: { marginTop: 8, marginBottom: 8, fontSize: 16, fontWeight: "800", color: Colors.light.text },
+  row: { flexDirection: "row", gap: 12, marginBottom: 12 },
 
-outputCard: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 16, padding: 12, minHeight: 120 },
-subtext: { textAlign: "center", fontSize: 12, color: Colors.light.subtext },
-resultRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 4 },
-resultLabel: { fontWeight: "700", color: Colors.light.text },
-resultValue: { fontWeight: "600", color: Colors.light.subtext },
-sep: { height: 1, backgroundColor: "#E5E7EB", marginVertical: 4 },
-pill: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 16 },
-centerBox: { justifyContent: "center", alignItems: "center", height: 120 },
-processingText: { marginTop: 8, fontWeight: "700", color: Colors.light.subtext },
+  actionBtn: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
+  actionBtnPrimary: { backgroundColor: Colors.light.tint },
+  actionBtnSecondary: { backgroundColor: "#F3F4F6" },
+  actionBtnDisabled: { opacity: 0.5 },
+  actionText: { fontWeight: "700" },
+
+  outputCard: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 16, padding: 12 },
+  subtext: { textAlign: "center", fontSize: 12, color: Colors.light.subtext },
+  centerBox: { justifyContent: "center", alignItems: "center", height: 160 },
+  processingText: { marginTop: 8, fontWeight: "700", color: Colors.light.subtext },
+
+  previewGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
+  previewCard: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 10,
+    marginBottom: 12,
+    width: "48%",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  previewImage: { width: "100%", height: 120, borderRadius: 12, borderWidth: 1, borderColor: "#E5E7EB" },
+  previewTitle: { marginTop: 6, fontWeight: "800", fontSize: 16, color: Colors.light.text },
+  previewTime: { marginTop: 4, fontSize: 11, color: Colors.light.subtext },
+  pill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, marginTop: 4 },
 });
-

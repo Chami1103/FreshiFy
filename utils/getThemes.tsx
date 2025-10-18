@@ -2,9 +2,11 @@
 import { Palettes, PaletteName } from "@/constants/Colors";
 
 /**
- * Safe mapping from color scheme to palette name
+ * Returns the correct palette name for the given color scheme.
  */
-export const getPaletteByScheme = (scheme: "light" | "dark" | null | undefined): PaletteName => {
-  if (scheme === "dark") return "default";
-  return "pistachioDream"; // default light palette
+export const getPaletteByScheme = (
+  scheme: "light" | "dark" | null | undefined
+): PaletteName => {
+  if (scheme === "dark") return "dark";
+  return "light";
 };

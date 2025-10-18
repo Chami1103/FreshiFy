@@ -1,291 +1,333 @@
-// app/(tabs)/Notifications.tsx
+import React, { useMemo, useCallback, useEffect } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  RefreshControl,
+} from "react-native";
+import { useTheme } from "@/context/ThemeContext";
+import { useToast } from "@/context/ToastContext";
+import { useNotifyData } from "@/hooks/useNotifyData";
+import { BellAlertIcon, ChipIcon, CameraIcon } from "@/components/Icons";
+import type { AlertItem, NotificationDoc, HistoryItem } from "@/types";
 
-import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
-import { View, Text, StyleSheet, RefreshControl } from "react-native";
-import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
-import axios from "axios";
+const fmtLocal = (s?: string | null) =>
+  s ? new Date(s).toLocaleString() : "-";
 
-import Colors from "@/constants/Colors";
-import { useColorScheme } from "@/components/useColorScheme";
-import { useHideOnScroll } from "@/hooks/useHideOnScroll";
-import { NOTIFY_BACKEND, SENSOR_BACKEND } from "@/constants/config";
-
-
-// ---- Types ----
-type NotificationDoc = { id: string; message: string; createdAt: string };
-type HistoryItem = {
-  id?: string;
-  type: "image" | "sensor";
-  food?: string | null;
-  status?: string | null;
-  nh3?: number | null;
-  createdAt?: string | null;
-};
-
-type AlertItem = {
-  id: string;
-  source: "notification" | "sensor-history" | "image-history";
-  food?: string;
-  status?: string;
-  nh3?: number | null;
-  dateISO: string;
-  raw?: string;
-};
-
-// ---- Local Status Color Map ----
-const STATUS_COLORS = {
-  info: "#38A711",     // system notifications
-  spoiled: "#f90202ff",  // sensor alerts
-  warning: "#FACC15",  // image alerts
-} as const;
-
-// ---- Helpers ----
-const fmtLocal = (s?: string | null) => {
-  if (!s) return "-";
-  const dt = new Date(s);
-  return isNaN(dt.getTime()) ? String(s) : dt.toLocaleString();
-};
+const capitalize = (s?: string | null) =>
+  s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "-";
 
 const parseNotification = (doc: NotificationDoc): AlertItem => {
-  const raw = (doc?.message ?? "").toString();
-  const createdAt = doc?.createdAt ?? new Date().toISOString();
-
   try {
-    const p = JSON.parse(raw);
+    const p = JSON.parse(doc.message);
     return {
       id: `n-${doc.id}`,
       source: "notification",
-      food: p.food ?? p.Food,
+      food: p.food ?? p.Food ?? "System Message",
       status: p.status ?? p.Status,
-      nh3: p.nh3 ?? p.NH3 ?? null,
-      dateISO: p.date ?? p.DateTime ?? createdAt,
-      raw,
+      ethylene: p.ethylene ?? p.Ethylene ?? null,
+      rgb: p.rgb ?? null,
+      dateISO: p.date ?? p.DateTime ?? doc.createdAt,
+      raw: doc.message,
     };
-  } catch {}
-
-  try {
-    const pairs = raw.split(/[;,]\s*/);
-    const kv: Record<string, string> = {};
-    pairs.forEach((q) => {
-      const [k, v] = q.split("=").map((s) => s?.trim());
-      if (k && v) kv[k.toLowerCase()] = v;
-    });
+  } catch {
     return {
       id: `n-${doc.id}`,
       source: "notification",
-      food: kv.food,
-      status: kv.status,
-      nh3: kv.nh3 ? Number(kv.nh3) : null,
-      dateISO: kv.date || createdAt,
-      raw,
+      food: "System Message",
+      status: "info",
+      ethylene: null,
+      rgb: null,
+      dateISO: doc.createdAt,
+      raw: doc.message,
     };
-  } catch {}
-
-  return {
-    id: `n-${doc.id}`,
-    source: "notification",
-    food: raw || "Notification",
-    status: undefined,
-    nh3: null,
-    dateISO: createdAt,
-    raw,
-  };
+  }
 };
 
 const parseSpoiledFromHistory = (h: HistoryItem): AlertItem | null => {
   const status = (h.status || "").toLowerCase();
-  if (status !== "spoiled") return null;
+  if (status !== "spoiled" && status !== "warning") return null;
   return {
-    id: `h-${h.id || `${h.type}-${h.createdAt}-${h.food}`}`,
+    id: `h-${h.id}`,
     source: h.type === "image" ? "image-history" : "sensor-history",
-    food: h.food || (h.type === "image" ? "Unknown" : "General_Food"),
-    status: "Spoiled",
-    nh3: typeof h.nh3 === "number" ? h.nh3 : null,
-    dateISO: h.createdAt || new Date().toISOString(),
+    food: h.food,
+    status: h.status,
+    ethylene: h.ethylene ?? null,
+    rgb: h.rgb ?? null,
+    dateISO: h.createdAt,
   };
 };
 
-export default function NotificationsTab() {
-  const { onScroll, showHeader } = useHideOnScroll();
-  const scheme = useColorScheme();
-  const theme = Colors[scheme ?? "light"];
+export default function NotificationsPage() {
+  const { theme } = useTheme();
+  const { showToast } = useToast();
+  const { loading, error, getData, refresh } = useNotifyData();
 
-  const [notifDocs, setNotifDocs] = useState<NotificationDoc[]>([]);
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const fetchAll = useCallback(async () => {
-    setError(null);
-    try {
-      const [nRes, hRes] = await Promise.all([
-        axios.get<NotificationDoc[]>(`${NOTIFY_BACKEND.replace(/\/$/, "")}/notifications?limit=50`, { timeout: 7000 }),
-        axios.get<HistoryItem[]>(`${SENSOR_BACKEND.replace(/\/$/, "")}/history?limit=50`, { timeout: 7000 }),
-      ]);
-      setNotifDocs(Array.isArray(nRes.data) ? nRes.data : []);
-      setHistory(Array.isArray(hRes.data) ? hRes.data : []);
-    } catch (e: any) {
-      setError(e?.message || "Failed to fetch alerts");
-    }
-  }, []);
+  const data = getData();
 
   useEffect(() => {
-    fetchAll();
-  }, [fetchAll]);
+    if (error) showToast(error, "error");
+  }, [error]);
 
-  useEffect(() => {
-    if (pollRef.current) clearInterval(pollRef.current);
-    pollRef.current = setInterval(fetchAll, 15000);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-      pollRef.current = null;
-    };
-  }, [fetchAll]);
+  const alerts = useMemo((): AlertItem[] => {
+    if (!data) return [];
+    const fromNotif = data.notifications.map(parseNotification);
+    const fromHist = data.history
+      .map(parseSpoiledFromHistory)
+      .filter((i): i is AlertItem => !!i);
+    const combined = [...fromNotif, ...fromHist];
+    combined.sort(
+      (a, b) => new Date(b.dateISO).getTime() - new Date(a.dateISO).getTime()
+    );
+    return combined;
+  }, [data]);
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    await fetchAll();
-    setRefreshing(false);
-  };
-
-  const alerts: AlertItem[] = useMemo(() => {
-    const fromNotif = notifDocs.map(parseNotification);
-    const fromHist = history.map(parseSpoiledFromHistory).filter(Boolean) as AlertItem[];
-
-    const map = new Map<string, AlertItem>();
-    [...fromNotif, ...fromHist].forEach((it) => map.set(it.id, it));
-
-    const arr = Array.from(map.values());
-    arr.sort((a, b) => new Date(b.dateISO).getTime() - new Date(a.dateISO).getTime());
-    return arr;
-  }, [notifDocs, history]);
-
-  const AnimatedFlatList =
-    Animated.FlatList as unknown as typeof import("react-native").FlatList<AlertItem>;
-
-  const headerAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 250 }),
-    transform: [{ translateY: withTiming(showHeader.value ? 0 : -80, { duration: 250 }) }],
-  }));
+  const getSourceProps = useCallback(
+    (source: AlertItem["source"], status?: string) => {
+      const s = (status || "").toLowerCase();
+      const color =
+        s === "spoiled"
+          ? theme.statusSpoiled
+          : s === "warning"
+          ? theme.statusWarning
+          : theme.tint;
+      switch (source) {
+        case "notification":
+          return { label: "System", color: theme.subtext, icon: BellAlertIcon };
+        case "sensor-history":
+          return { label: "Sensor", color, icon: ChipIcon };
+        case "image-history":
+          return { label: "Image", color, icon: CameraIcon };
+        default:
+          return { label: "Unknown", color: theme.subtext, icon: BellAlertIcon };
+      }
+    },
+    [theme]
+  );
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]}>
-      {/* Animated header card */}
-      <Animated.View
-        style={[
-          styles.headerCard,
-          { backgroundColor: theme.card, borderColor: theme.border },
-          headerAnimatedStyle,
-        ]}
-      >
-        
-        <Text style={[styles.headerText, { color: theme.text }]}>⚠️ Spoiled Food Alerts</Text>
-      </Animated.View>
+    <ScrollView
+      style={[styles.container, { backgroundColor: theme.background }]}
+      refreshControl={
+        <RefreshControl refreshing={loading} onRefresh={refresh} />
+      }
+      contentContainerStyle={{ padding: 16 }}
+    >
+      <View style={styles.header}>
+        <Text style={[styles.headerTitle, { color: theme.text }]}>
+          🔔 Alerts & History
+        </Text>
+        <Text style={[styles.headerSubtitle, { color: theme.subtext }]}>
+          Real-time system alerts and scan history.
+        </Text>
+      </View>
 
-      {error ? (
-        <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
-          <Text style={{ color: "#ef4444", fontWeight: "600" }}>{error}</Text>
-          <Text style={{ color: theme.subtext, marginTop: 6 }}>
-            Check {NOTIFY_BACKEND}/notifications and {SENSOR_BACKEND}/history endpoints.
-          </Text>
+      {loading ? (
+        <View style={styles.centered}>
+          <ActivityIndicator size="large" color={theme.tint} />
         </View>
-      ) : null}
-
-      <AnimatedFlatList
-        data={alerts}
-        keyExtractor={(i) => i.id}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        renderItem={({ item }) => (
-          <View style={[styles.card, { backgroundColor: theme.card, borderColor: "#E5E7EB" }]}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.food, { color: theme.text }]}>{item.food || "Unknown food"}</Text>
+      ) : (
+        <>
+          {/* Alerts */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              ⚠️ Critical & Advisory Alerts
+            </Text>
+            {alerts.length === 0 ? (
               <View
                 style={[
-                  styles.badge,
-                  {
-                    backgroundColor:
-                      item.source === "notification"
-                        ? STATUS_COLORS.info
-                        : item.source === "sensor-history"
-                        ? STATUS_COLORS.spoiled
-                        : STATUS_COLORS.warning,
-                  },
+                  styles.emptyCard,
+                  { backgroundColor: theme.card, borderColor: theme.border },
                 ]}
               >
-                <Text style={styles.badgeText}>
-                  {item.source === "notification"
-                    ? "System"
-                    : item.source === "sensor-history"
-                    ? "Sensor"
-                    : "Image"}
+                <BellAlertIcon width={48} height={48} color={theme.subtext} />
+                <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                  All Clear!
+                </Text>
+                <Text style={[styles.emptyText, { color: theme.subtext }]}>
+                  No new alerts available.
                 </Text>
               </View>
-            </View>
+            ) : (
+              alerts.map((item: AlertItem) => {
+                const src = getSourceProps(item.source, item.status);
+                const status = capitalize(item.status);
+                const color =
+                  item.status?.toLowerCase() === "info"
+                    ? theme.subtext
+                    : src.color;
+                const Icon = src.icon;
 
-            {item.status && (
-              <Text style={[styles.status, { color: theme.subtext }]}>Status: {item.status}</Text>
-            )}
-            {item.nh3 != null && (
-              <Text style={[styles.status, { color: theme.subtext }]}>NH₃: {item.nh3} ppm</Text>
-            )}
-            <Text style={[styles.date, { color: theme.subtext }]}>{fmtLocal(item.dateISO)}</Text>
-            {item.raw && !item.status && (
-              <Text style={[styles.raw, { color: theme.subtext }]}>Note: {item.raw}</Text>
+                return (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.alertCard,
+                      { backgroundColor: theme.card, borderLeftColor: color },
+                    ]}
+                  >
+                    <View style={styles.row}>
+                      <View
+                        style={[
+                          styles.iconCircle,
+                          { backgroundColor: `${src.color}25` },
+                        ]}
+                      >
+                        <Icon width={22} height={22} color={src.color} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <View style={styles.rowBetween}>
+                          <Text style={[styles.foodText, { color: theme.text }]}>
+                            {item.food}
+                          </Text>
+                          <Text
+                            style={[styles.statusText, { color: color }]}
+                          >
+                            {status}
+                          </Text>
+                        </View>
+                        <View style={styles.rowInfo}>
+                          <Text style={[styles.subText, { color: theme.subtext }]}>
+                            {src.label} Alert
+                          </Text>
+                          {item.ethylene && (
+                            <Text style={[styles.subText, { color: theme.subtext }]}>
+                              Ethylene: {item.ethylene} ppm
+                            </Text>
+                          )}
+                        </View>
+                        <Text style={[styles.dateText, { color: theme.subtext }]}>
+                          {fmtLocal(item.dateISO)}
+                        </Text>
+                        {item.raw &&
+                          item.source === "notification" &&
+                          !item.status && (
+                            <Text
+                              style={[
+                                styles.noteText,
+                                {
+                                  color: theme.subtext,
+                                  backgroundColor: theme.background,
+                                },
+                              ]}
+                            >
+                              Note: {item.raw}
+                            </Text>
+                          )}
+                      </View>
+                    </View>
+                  </View>
+                );
+              })
             )}
           </View>
-        )}
-        ListEmptyComponent={
-          <Text style={[styles.empty, { color: theme.subtext }]}>
-            No alerts yet. Try running a sensor check or add via POST {NOTIFY_BACKEND}/notify
-          </Text>
-        }
-        contentContainerStyle={{ paddingBottom: 24, paddingHorizontal: 16 }}
-        showsVerticalScrollIndicator={false}
-      />
-    </View>
+
+          {/* History */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>
+              📜 Full Scan History
+            </Text>
+            {data?.history.map((item: HistoryItem) => {
+              const s = item.status.toLowerCase();
+              const statusColor =
+                s === "fresh"
+                  ? theme.statusFresh
+                  : s === "spoiled"
+                  ? theme.statusSpoiled
+                  : theme.statusWarning;
+              const Icon = item.type === "sensor" ? ChipIcon : CameraIcon;
+
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.historyCard,
+                    { backgroundColor: theme.card, borderColor: theme.border },
+                  ]}
+                >
+                  <View style={styles.rowBetween}>
+                    <View style={styles.row}>
+                      <Icon width={22} height={22} color={theme.subtext} />
+                      <View style={{ marginLeft: 8 }}>
+                        <Text style={[styles.foodText, { color: theme.text }]}>
+                          {capitalize(item.food)}
+                        </Text>
+                        <Text style={[styles.dateText, { color: theme.subtext }]}>
+                          {fmtLocal(item.createdAt)}
+                        </Text>
+                      </View>
+                    </View>
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text
+                        style={[styles.statusText, { color: statusColor }]}
+                      >
+                        {capitalize(item.status)}
+                      </Text>
+                      {item.ethylene && (
+                        <Text style={[styles.subText, { color: theme.subtext }]}>
+                          {item.ethylene.toFixed(2)} ppm
+                        </Text>
+                      )}
+                    </View>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </>
+      )}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-
-  headerCard: {
-    padding: 16,
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 8,
+  centered: { alignItems: "center", justifyContent: "center", height: 200 },
+  header: { marginBottom: 20 },
+  headerTitle: { fontSize: 26, fontWeight: "800" },
+  headerSubtitle: { fontSize: 14, marginTop: 4 },
+  section: { marginBottom: 24 },
+  sectionTitle: { fontSize: 20, fontWeight: "700", marginBottom: 12 },
+  emptyCard: {
+    borderWidth: 1,
     borderRadius: 16,
-    borderWidth: 1,
-    flexDirection: "row",
+    padding: 20,
     alignItems: "center",
-    justifyContent: "space-between",
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    elevation: 3,
   },
-  headerText: { fontSize: 20, fontWeight: "800", marginLeft: 6 },
-
-  card: {
-    padding: 12,
+  emptyTitle: { fontSize: 18, fontWeight: "700", marginTop: 6 },
+  emptyText: { fontSize: 13, textAlign: "center", marginTop: 4 },
+  alertCard: {
+    borderLeftWidth: 4,
     borderRadius: 12,
+    padding: 12,
     marginBottom: 10,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
     elevation: 2,
-    borderWidth: 1,
   },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  badgeText: { color: "#fff", fontWeight: "800", fontSize: 12 },
-  food: { fontSize: 18, fontWeight: "700" },
-  status: { fontSize: 14, fontWeight: "600" },
-  date: { fontSize: 12, marginTop: 4 },
-  raw: { fontSize: 12, marginTop: 6 },
-  empty: { textAlign: "center", marginTop: 40 },
+  iconCircle: { padding: 8, borderRadius: 999, marginRight: 8 },
+  row: { flexDirection: "row", alignItems: "center" },
+  rowBetween: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  rowInfo: { flexDirection: "row", gap: 8, marginTop: 4 },
+  foodText: { fontSize: 16, fontWeight: "700" },
+  statusText: { fontSize: 14, fontWeight: "600" },
+  dateText: { fontSize: 12, marginTop: 4 },
+  subText: { fontSize: 13 },
+  noteText: {
+    fontSize: 12,
+    marginTop: 6,
+    padding: 6,
+    borderRadius: 8,
+  },
+  historyCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 10,
+    elevation: 2,
+  },
 });
-
