@@ -1,1344 +1,459 @@
-//E:\Freshify\FreshiFy_Mobile_App_frontend\context\ToastContext.tsx
-import React, { createContext, useContext, useCallback, useState } from "react";
-import { View, Text, Animated, StyleSheet } from "react-native";
+// E:\Freshify\FreshiFy_Mobile_App_frontend\types.ts
 
-type ToastType = "success" | "error" | "info";
-
-type ToastContextType = {
-  showToast: (message: string, type?: ToastType) => void;
+export type NotificationDoc = {
+  id: string;
+  message: string;
+  createdAt: string;
 };
 
-// ⚡ Global reference for use outside React components (like apiClient)
-export let globalShowToast: ((message: string, type?: ToastType) => void) | null = null;
-
-const ToastContext = createContext<ToastContextType | null>(null);
-
-export const ToastProvider = ({ children }: { children: React.ReactNode }) => {
-  const [message, setMessage] = useState<string | null>(null);
-  const [type, setType] = useState<ToastType>("info");
-  const [fadeAnim] = useState(new Animated.Value(0));
-
-  const showToast = useCallback((msg: string, toastType: ToastType = "info") => {
-    setMessage(msg);
-    setType(toastType);
-
-    Animated.sequence([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.delay(2000),
-      Animated.timing(fadeAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
-    ]).start();
-  }, [fadeAnim]);
-
-  // 💾 Assign global reference for non-React usage (like apiClient)
-  globalShowToast = showToast;
-
-  return (
-    <ToastContext.Provider value={{ showToast }}>
-      {children}
-      {message && (
-        <Animated.View
-          style={[
-            styles.toast,
-            { opacity: fadeAnim, backgroundColor: getToastColor(type) },
-          ]}
-        >
-          <Text style={styles.text}>{message}</Text>
-        </Animated.View>
-      )}
-    </ToastContext.Provider>
-  );
+export type HistoryItem = {
+  id: string;
+  type: "image" | "sensor";
+  food: string;
+  status: string;
+  ethylene?: number | null;
+  rgb?: number[] | null; // ✅ Flexible RGB array
+  createdAt: string;
 };
 
-// 🎨 Toast Color Helper
-const getToastColor = (type: ToastType) => {
-  switch (type) {
-    case "error":
-      return "#ef4444";
-    case "success":
-      return "#10b981";
-    default:
-      return "#3b82f6";
-  }
+export type AlertItem = {
+  id: string;
+  source: "notification" | "sensor-history" | "image-history";
+  food?: string;
+  status?: string;
+  ethylene?: number | null;
+  rgb?: number[] | null;
+  dateISO: string;
+  raw?: string;
 };
 
-// 💅 Styles
-const styles = StyleSheet.create({
-  toast: {
-    position: "absolute",
-    bottom: 40,
-    left: "10%",
-    right: "10%",
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: "center",
-    zIndex: 1000,
+
+/*{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "strict": true,
+    "jsx": "react-native",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },/*
+  "include": [
+    "app",
+    "src",
+    "context",
+    "constants",
+    "types",
+    ".expo/types/**//*.ts",
+    "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "babel.config.js",
+    "metro.config.js"
+  ]
+}*/
+
+
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "strict": true,
+    "jsx": "react-native",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    }
   },
-  text: { color: "#fff", fontWeight: "700" },
-});
-
-// 🪄 Hook for use inside components
-export const useToast = (): ToastContextType => {
-  const ctx = useContext(ToastContext);
-  if (!ctx) throw new Error("❌ useToast must be used inside <ToastProvider>");
-  return ctx;
-};
-
-
-// utils/apiClient.ts
-import axios, { AxiosInstance, AxiosRequestConfig, AxiosError } from "axios";
-import {
-  SENSOR_BACKEND,
-  IMAGE_BACKEND,
-  NOTIFY_BACKEND,
-  API_TIMEOUT,
-  DEFAULT_HEADERS,
-} from "@/constants/config";
-
-import { showToast } from "@/context/ToastContext"; // ✅ uses your global ToastContext
-
-// 🌐 Create dedicated API clients
-const sensorClient = axios.create({
-  baseURL: SENSOR_BACKEND,
-  timeout: API_TIMEOUT,
-  headers: DEFAULT_HEADERS,
-});
-
-const imageClient = axios.create({
-  baseURL: IMAGE_BACKEND,
-  timeout: API_TIMEOUT,
-  headers: DEFAULT_HEADERS,
-});
-
-const notifyClient = axios.create({
-  baseURL: NOTIFY_BACKEND,
-  timeout: API_TIMEOUT,
-  headers: DEFAULT_HEADERS,
-});
-
-// ⚙️ Retry helper (exponential backoff)
-async function retryRequest<T>(
-  fn: () => Promise<T>,
-  retries = 2,
-  delay = 800
-): Promise<T> {
-  try {
-    return await fn();
-  } catch (error) {
-    if (retries > 0) {
-      await new Promise((res) => setTimeout(res, delay));
-      return retryRequest(fn, retries - 1, delay * 2);
-    }
-    throw error;
-  }
-}
-
-// 🧩 Centralized error handler
-function handleError(error: unknown) {
-  const err = error as AxiosError;
-
-  if (err.response) {
-    const msg =
-      (err.response.data as any)?.error ||
-      `Server error (${err.response.status})`;
-    console.warn(`[API ERROR] ${err.config?.url} → ${msg}`);
-    showToast?.(msg, "error"); // 🔔 show toast if context available
-    throw new Error(msg);
-  } else if (err.request) {
-    const msg = "No response from server. Check your connection.";
-    showToast?.(msg, "error");
-    throw new Error(msg);
-  } else {
-    const msg = err.message || "Unexpected error occurred.";
-    showToast?.(msg, "error");
-    throw new Error(msg);
-  }
-}
-
-// 🧠 Universal request wrapper with retry + toast + error handling
-export async function apiRequest<T = any>(
-  client: AxiosInstance,
-  url: string,
-  config?: AxiosRequestConfig,
-  retries = 1
-): Promise<T> {
-  return retryRequest(async () => {
-    try {
-      const res = await client.request<T>({ url, ...config });
-      return res.data;
-    } catch (error) {
-      handleError(error);
-      throw error;
-    }
-  }, retries);
-}
-
-// 🌈 Export all clients
-export const API = {
-  sensor: sensorClient,
-  image: imageClient,
-  notify: notifyClient,
-};
-
-export default API;
-
-
-import React from "react";
-import { View } from "react-native";
-import { Slot } from "expo-router";
-import { ThemeProvider, useTheme } from "@/context/ThemeContext";
- // ✅ FIXED path
-import { ScanProvider } from "@/context/ScanContext";
-import { HideOnScrollProvider } from "@/hooks/useHideOnScroll";
-
-function LayoutContent() {
-  const { theme } = useTheme(); // ✅ 'theme', not 'palette'
-  return (
-    <View style={{ flex: 1, backgroundColor: theme.background }}>
-      <Slot />
-    </View>
-  );
-}
-
-export default function RootLayout() {
-  return (
-    <ThemeProvider>
-      <ScanProvider>
-        <HideOnScrollProvider>
-          <LayoutContent />
-        </HideOnScrollProvider>
-      </ScanProvider>
-    </ThemeProvider>
-  );
+  "include": [
+    "app",
+    "src",
+    "context",
+    "constants",
+    "utils",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ],
+  "exclude": ["node_modules"]
 }
 
 
-
-import React, { useEffect, useRef, useState } from "react";
+// babel.config.js
+module.exports = function (api) {
+  api.cache(true);
+  return {
+    presets: ["babel-preset-expo"], // expo-router included here automatically
+    plugins: [
+      [
+        "module-resolver",
+        {
+          root: ["."],
+          alias: { "@": "./" },
+          extensions: [
+            ".ios.js",
+            ".android.js",
+            ".js",
+            ".ts",
+            ".tsx",
+            ".json",
+          ],
+        },
+      ],
+      // ✅ Reanimated plugin replaced by React Native Worklets (new architecture)
+      "react-native-worklets/plugin",
+    ],
+  };
+};import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
-  Image,
-  Switch,
-} from "react-native";
-import * as RNAnimated from "react-native";
-import Animated from "react-native-reanimated";
-import * as ImagePicker from "expo-image-picker";
-import axios from "axios";
-import LottieView from "lottie-react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import FontAwesome from "@expo/vector-icons/FontAwesome";
-import { Ionicons } from "@expo/vector-icons";
-import MaskedView from "@react-native-masked-view/masked-view";
-import { useNavigation } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-
-import Colors from "@/constants/Colors";
-import { useScans } from "@/context/ScanContext";
-import HeaderButtons from "../detection/HeaderButtons";
-import { useHideOnScroll } from "@/hooks/useHideOnScroll";
-import { SENSOR_BACKEND, IMAGE_BACKEND } from "@/constants/config";
-import { useTheme } from "@/context/ThemeContext";
-
-type LiveResp = { nh3: number | null; createdAt: string | null };
-type PredictImageResult = {
-  Fruit: string;
-  Status: string;
-  DateTime: string;
-  File: string;
-  ImageURL: string;
-  Source: "upload" | "capture";
-};
-type PredictSensorResp = {
-  Food: string;
-  Status: string;
-  Gas: string;
-  NH3: number;
-  RGB: number[];
-  DateTime: string;
-  mode: "live" | "check";
-};
-
-const STATUS_COLORS = {
-  fresh: "#22C55E",
-  spoiled: "#EF4444",
-  warning: "#FACC15",
-} as const;
-
-// Toast Component
-function Toast({ visible, success, message, onHide }: any) {
-  const slideAnim = useRef(new RNAnimated.Animated.Value(-100)).current;
-  useEffect(() => {
-    if (visible) {
-      RNAnimated.Animated.timing(slideAnim, {
-        toValue: 0,
-        duration: 300,
-        useNativeDriver: true,
-      }).start();
-      const timer = setTimeout(() => {
-        RNAnimated.Animated.timing(slideAnim, {
-          toValue: -100,
-          duration: 300,
-          useNativeDriver: true,
-        }).start(onHide);
-      }, 2000);
-      return () => clearTimeout(timer);
-    }
-  }, [visible]);
-
-  if (!visible) return null;
-  return (
-    <RNAnimated.Animated.View
-      style={[
-        toastStyles.toast,
-        {
-          transform: [{ translateY: slideAnim }],
-          backgroundColor: success ? "#D1FAE5" : "#FEE2E2",
-        },
-      ]}
-    >
-      {success ? (
-        <Ionicons name="leaf" size={20} color="#10B981" style={{ marginRight: 8 }} />
-      ) : (
-        <Text style={{ fontSize: 20, marginRight: 8 }}>😞</Text>
-      )}
-      <Text style={[toastStyles.text, { color: success ? "#065F46" : "#991B1B" }]}>
-        {message}
-      </Text>
-    </RNAnimated.Animated.View>
-  );
-}
-const toastStyles = StyleSheet.create({
-  toast: {
-    flexDirection: "row",
-    alignItems: "center",
-    position: "absolute",
-    top: 50,
-    alignSelf: "center",
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 6,
-    elevation: 4,
-  },
-  text: { fontWeight: "600", fontSize: 14 },
-});
-
-export default function DetectionScreen() {
-  const navigation = useNavigation();
-  const { addScan } = useScans();
-  const { onScroll } = useHideOnScroll();
-  const { theme } = useTheme();
-
-  const gradientColors =
-    theme.name === "dark"
-      ? (["#34D399", "#6EE7B7"] as const)
-      : (["#10B981", "lightgreen"] as const);
-
-  const [liveOn, setLiveOn] = useState(true);
-  const [liveNH3, setLiveNH3] = useState<number | null>(null);
-  const pollRef = useRef<NodeJS.Timeout | null>(null);
-
-  const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<PredictImageResult[]>([]);
-  const [sensorResult, setSensorResult] = useState<PredictSensorResp | null>(null);
-  const [toastVisible, setToastVisible] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
-  const [toastSuccess, setToastSuccess] = useState(true);
-
-  const showToast = (msg: string, ok: boolean) => {
-    setToastMessage(msg);
-    setToastSuccess(ok);
-    setToastVisible(true);
-  };
-
-  useEffect(() => {
-    navigation.setOptions({
-      headerStyle: { backgroundColor: theme.card },
-      headerTintColor: theme.text,
-      headerTitle: "",
-      headerLeft: () => (
-        <View style={styles.logoContainer}>
-          <Ionicons name="leaf" size={26} color={theme.tint} style={{ marginRight: 6 }} />
-          <MaskedView maskElement={<Text style={styles.logoText}>FreshiFy</Text>}>
-            <LinearGradient colors={gradientColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-              <Text style={[styles.logoText, { opacity: 0 }]}>FreshiFy</Text>
-            </LinearGradient>
-          </MaskedView>
-        </View>
-      ),
-      headerRight: () => <HeaderButtons />,
-    });
-  }, [navigation, theme, gradientColors]);
-
-  // ---- Live NH3 Polling ----
-  useEffect(() => {
-    if (liveOn) startLivePolling();
-    else stopLivePolling();
-    return stopLivePolling;
-  }, [liveOn]);
-
-  const startLivePolling = () => {
-    stopLivePolling();
-    pollRef.current = setInterval(async () => {
-      try {
-        const { data } = await axios.get<LiveResp>(`${SENSOR_BACKEND}/live-nh3`);
-        if (data?.nh3 != null) setLiveNH3(Number(data.nh3));
-      } catch {}
-    }, 5000);
-  };
-  const stopLivePolling = () => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  };
-
-  // ---- Image Picker ----
-  const pickImages = async (from: "upload" | "capture") => {
-    const options: ImagePicker.ImagePickerOptions = {
-      allowsEditing: false,
-      quality: 0.8,
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-    };
-    const picked =
-      from === "capture"
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
-    if ((picked as any).canceled) return [];
-    return (picked as any).assets?.slice(0, 4) || [];
-  };
-
-  const postImages = async (assets: ImagePicker.ImagePickerAsset[], source: "upload" | "capture") => {
-    if (!assets.length) return;
-    setBusy(true);
-    setResults([]);
-    try {
-      const form = new FormData();
-      for (const a of assets) {
-        const name = (a.uri.split("/").pop() || `image_${Date.now()}.jpg`).replace(/\?.*$/, "");
-        form.append("images", { uri: a.uri, name, type: "image/jpeg" } as any);
-      }
-      form.append("source", source);
-      const { data } = await axios.post<{ count: number; results: PredictImageResult[] }>(
-        `${IMAGE_BACKEND}/predict-image`,
-        form,
-        { headers: { "Content-Type": "multipart/form-data" } }
-      );
-      setResults(data.results || []);
-      showToast("Image analyzed", true);
-    } catch {
-      showToast("Failed, try again", false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleUploadImage = async () => postImages(await pickImages("upload"), "upload");
-  const handleCaptureImage = async () => postImages(await pickImages("capture"), "capture");
-
-  // ---- NEW: Check In Sensor ----
-  const handleCheckSensor = async () => {
-    setBusy(true);
-    setSensorResult(null);
-    try {
-      const payload = {
-        nh3: liveNH3 || 0,
-        r: 120,
-        g: 130,
-        b: 140,
-        c: 0,
-        mode: "check",
-      };
-      const { data } = await axios.post<PredictSensorResp>(`${SENSOR_BACKEND}/predict-sensor`, payload);
-      setSensorResult(data);
-      showToast(`Sensor Checked: ${data.Status}`, true);
-    } catch {
-      showToast("Sensor check failed", false);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // ---- Status Pill ----
-  const StatusPill = ({ status }: { status: string }) => {
-    const s = status.toLowerCase();
-    const bg = STATUS_COLORS[s as keyof typeof STATUS_COLORS] || STATUS_COLORS.warning;
-    return (
-      <View style={[styles.pill, { backgroundColor: bg }]}>
-        <Text style={{ color: "#fff", fontWeight: "800" }}>{status}</Text>
-      </View>
-    );
-  };
-
-  const ActionButton = ({
-    icon,
-    label,
-    onPress,
-    primary,
-    disabled,
-  }: {
-    icon: React.ComponentProps<typeof FontAwesome>["name"];
-    label: string;
-    onPress: () => void;
-    primary?: boolean;
-    disabled?: boolean;
-  }) => (
-    <TouchableOpacity
-      style={[
-        styles.actionBtn,
-        primary ? styles.actionBtnPrimary : styles.actionBtnSecondary,
-        disabled && styles.actionBtnDisabled,
-      ]}
-      onPress={onPress}
-      disabled={disabled}
-      activeOpacity={0.85}
-    >
-      <FontAwesome
-        name={icon}
-        size={18}
-        color={primary ? "#fff" : Colors.light.text}
-        style={{ marginRight: 8 }}
-      />
-      <Text style={[styles.actionText, primary ? { color: "#fff" } : { color: Colors.light.text }]}>
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
-
-  return (
-    <Animated.ScrollView
-      style={[styles.root, { backgroundColor: Colors.light.background }]}
-      onScroll={onScroll}
-      scrollEventThrottle={16}
-    >
-      <StatusBar hidden animated hideTransitionAnimation="fade" />
-      <Toast
-        visible={toastVisible}
-        success={toastSuccess}
-        message={toastMessage}
-        onHide={() => setToastVisible(false)}
-      />
-
-      <View style={styles.container}>
-        <LinearGradient colors={["#EEF2FF", "#FFFFFF"]} style={styles.headerCard}>
-          <View style={styles.headerRow}>
-            <Text style={styles.headerTitle}>🔍 Detection</Text>
-            <View style={styles.liveSwitchWrap}>
-              <Text style={styles.liveLabel}>Live NH₃</Text>
-              <Switch
-                value={liveOn}
-                onValueChange={(v) => setLiveOn(v)}
-                thumbColor={"#fff"}
-                trackColor={{ true: Colors.light.tint, false: "#ddd" }}
-              />
-            </View>
-          </View>
-          <Text style={styles.liveValue}>{liveNH3 != null ? `${liveNH3.toFixed(2)} ppm` : "—"}</Text>
-          <Text style={styles.hintText}>NH₃ auto-updates every 5s</Text>
-        </LinearGradient>
-
-        <Text style={styles.sectionTitle}>⚙️ Actions</Text>
-        <View style={styles.row}>
-          <ActionButton icon="camera" label="Capture Image" onPress={handleCaptureImage} primary disabled={busy} />
-          <ActionButton icon="upload" label="Upload Image" onPress={handleUploadImage} disabled={busy} />
-        </View>
-
-        <View style={styles.row}>
-          <ActionButton
-            icon="microchip"
-            label="Check In Sensor"
-            onPress={handleCheckSensor}
-            primary
-            disabled={busy}
-          />
-        </View>
-
-        <Text style={styles.sectionTitle}>🧾 Results</Text>
-        <View style={styles.outputCard}>
-          {busy ? (
-            <View style={styles.centerBox}>
-              <LottieView
-                source={require("@/assets/animations/processing.json")}
-                autoPlay
-                loop
-                style={{ width: 180, height: 180 }}
-              />
-              <Text style={styles.processingText}>Processing...</Text>
-            </View>
-          ) : sensorResult ? (
-            <View style={styles.previewCard}>
-              <Text style={styles.previewTitle}>{sensorResult.Food}</Text>
-              <StatusPill status={sensorResult.Status} />
-              <Text style={styles.previewTime}>{sensorResult.DateTime}</Text>
-              <Text style={styles.previewTime}>NH₃: {sensorResult.NH3.toFixed(2)} ppm</Text>
-            </View>
-          ) : results.length > 0 ? (
-            <View style={styles.previewGrid}>
-              {results.map((r, i) => (
-                <View key={i} style={styles.previewCard}>
-                  <Image source={{ uri: r.ImageURL }} style={styles.previewImage} />
-                  <Text style={styles.previewTitle}>{r.Fruit}</Text>
-                  <StatusPill status={r.Status} />
-                  <Text style={styles.previewTime}>{r.DateTime}</Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.subtext}>No output yet — run a scan or sensor check.</Text>
-          )}
-        </View>
-      </View>
-    </Animated.ScrollView>
-  );
-}
-
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  container: { flex: 1, padding: 16 },
-  logoContainer: { flexDirection: "row", alignItems: "center", marginLeft: 10 },
-  logoText: { fontSize: 22, fontWeight: "900", letterSpacing: 0.5 },
-
-  headerCard: {
-    padding: 16,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: "#E5E7EB",
-    marginBottom: 14,
-  },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  headerTitle: { fontSize: 22, fontWeight: "900", color: Colors.light.text },
-  liveSwitchWrap: { flexDirection: "row", alignItems: "center", gap: 8 },
-  liveLabel: { fontWeight: "700", color: Colors.light.subtext },
-  liveValue: { fontSize: 32, fontWeight: "900", color: Colors.light.tint, marginTop: 6 },
-  hintText: { color: Colors.light.subtext, marginTop: 4, fontSize: 12 },
-
-  sectionTitle: { marginTop: 8, marginBottom: 8, fontSize: 16, fontWeight: "800", color: Colors.light.text },
-  row: { flexDirection: "row", gap: 12, marginBottom: 12 },
-
-  actionBtn: { flexDirection: "row", alignItems: "center", padding: 12, borderRadius: 12 },
-  actionBtnPrimary: { backgroundColor: Colors.light.tint },
-  actionBtnSecondary: { backgroundColor: "#F3F4F6" },
-  actionBtnDisabled: { opacity: 0.5 },
-  actionText: { fontWeight: "700" },
-
-  outputCard: { borderWidth: 1, borderColor: "#E5E7EB", borderRadius: 16, padding: 12 },
-  subtext: { textAlign: "center", fontSize: 12, color: Colors.light.subtext },
-  centerBox: { justifyContent: "center", alignItems: "center", height: 160 },
-  processingText: { marginTop: 8, fontWeight: "700", color: Colors.light.subtext },
-
-  previewGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
-  previewCard: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 10,
-    marginBottom: 12,
-    width: "48%",
-    alignItems: "center",
-    shadowColor: "#000",
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  previewImage: { width: "100%", height: 120, borderRadius: 12, borderWidth: 1, borderColor: "#E5E7EB" },
-  previewTitle: { marginTop: 6, fontWeight: "800", fontSize: 16, color: Colors.light.text },
-  previewTime: { marginTop: 4, fontSize: 11, color: Colors.light.subtext },
-  pill: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, marginTop: 4 },
-});
-
-// app/(tabs)/Home.tsx
-import React, { useCallback, useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  RefreshControl,
+  Modal,
+  TextInput,
+  FlatList,
+  Alert,
   ActivityIndicator,
 } from "react-native";
-import Animated from "react-native-reanimated";
+import { Calendar } from "react-native-calendars";
+import { Ionicons } from "@expo/vector-icons";
 import axios from "axios";
-import { Palettes as Colors } from "@/constants/Colors";
-import { useColorScheme } from "@/components/useColorScheme";
-import { StatusBar } from "expo-status-bar";
-import { useHideOnScroll } from "@/hooks/useHideOnScroll";
-import { ThemeProvider, useTheme } from "@/context/ThemeContext";
-import { SENSOR_BACKEND, IMAGE_BACKEND } from "@/constants/config";
+import * as Notifications from "expo-notifications";
+import parseISO from "date-fns/parseISO"; // ✅ fixed for date-fns v3
+import {addDays} from "date-fns/addDays";   // ✅ fixed for date-fns v3
 
-// ===== Types =====
-type StatsRes = { totalScans: number; freshCount: number; spoiledCount: number };
-type LastSensorRes =
-  | { food?: string | null; status?: string | null; nh3?: number | null; createdAt?: string | null }
-  | null;
-type LastImageRes =
-  | { food?: string | null; status?: string | null; createdAt?: string | null }
-  | null;
-type HistoryItem = {
-  id?: string;
-  type: "image" | "sensor";
-  food?: string | null;
-  status?: string | null;
-  nh3?: number | null;
-  rgb?: number[] | null;
-  createdAt?: string | null;
+
+import { useTheme } from "@/context/ThemeContext";
+import {
+  CALENDAR_ADD_API,
+  CALENDAR_LIST_API,
+  CALENDAR_DELETE_API,
+} from "@/constants/config";
+
+// -------------------- Types --------------------
+type CalendarEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end?: string;
+  notes?: string;
 };
 
-// ===== Utils =====
-const fmt = (iso?: string | null) => {
-  if (!iso) return "-";
-  try {
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return String(iso);
-    const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`);
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(
-      d.getHours()
-    )}:${pad(d.getMinutes())}`;
-  } catch {
-    return String(iso);
-  }
-};
+// -------------------- Component --------------------
+export default function CalendarScreen() {
+  const { theme } = useTheme();
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [modalVisible, setModalVisible] = useState(false);
+  const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
+  const [markedDates, setMarkedDates] = useState<Record<string, any>>({});
+  const [saving, setSaving] = useState(false);
 
-const safeNumber = (v: any, fallback = 0) =>
-  typeof v === "number" && isFinite(v) ? v : fallback;
+  // -------------------- Notifications Setup --------------------
+  useEffect(() => {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      }),
+    });
+    fetchEvents();
+  }, []);
 
-const cap = (s?: string | null) =>
-  (s && s.length ? s[0].toUpperCase() + s.slice(1).toLowerCase() : "-");
-
-// ===== Component =====
-export default function HomeTab() {
-  //const colorScheme = useColorScheme();
-  //const theme = colorScheme === "dark" ? Colors.dark : Colors.light;
-  
-const {theme } = useTheme();
-  const { onScroll } = useHideOnScroll();
-
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-
-  const [stats, setStats] = useState<StatsRes>({
-    totalScans: 0,
-    freshCount: 0,
-    spoiledCount: 0,
-  });
-
-  const [lastSensor, setLastSensor] = useState<LastSensorRes>(null);
-  const [lastImage, setLastImage] = useState<LastImageRes>(null);
-  const [scans, setScans] = useState<HistoryItem[]>([]);
-
-  // ===== Load Data =====
-  const loadOnce = useCallback(async () => {
+  // -------------------- Fetch Events --------------------
+  const fetchEvents = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const [s, ls, li, h] = await Promise.all([
-        axios.get<StatsRes>(`${SENSOR_BACKEND}/dashboard/stats`).catch(() => ({
-          data: { totalScans: 0, freshCount: 0, spoiledCount: 0 },
-        })),
-        axios
-          .get<LastSensorRes>(`${SENSOR_BACKEND}/dashboard/last-sensor`)
-          .catch(() => ({ data: null })),
-        axios
-          .get<LastImageRes>(`${IMAGE_BACKEND}/dashboard/last-image`)
-          .catch(() => ({ data: null })),
-        axios.get<HistoryItem[]>(`${SENSOR_BACKEND}/history?limit=30`).catch(() => ({
-          data: [],
-        })),
-      ]);
-
-      setStats({
-        totalScans: safeNumber(s.data?.totalScans, 0),
-        freshCount: safeNumber(s.data?.freshCount, 0),
-        spoiledCount: safeNumber(s.data?.spoiledCount, 0),
-      });
-
-      setLastSensor(ls.data ?? null);
-      setLastImage(li.data ?? null);
-
-      // ✅ Filter only user sensor scans
-      const list = Array.isArray(h.data)
-        ? h.data.filter((it) => it.type === "sensor")
-        : [];
-
-      const normalized: HistoryItem[] = list.map((it, idx) => ({
-        id: it.id || `${it.createdAt || idx}-${it.food || ""}`,
-        type: "sensor",
-        food: it.food ?? "General_Food",
-        status: it.status ?? "-",
-        nh3: typeof it.nh3 === "number" ? it.nh3 : null,
-        rgb: Array.isArray(it.rgb) ? it.rgb : null,
-        createdAt: it.createdAt ?? null,
-      }));
-
-      setScans(normalized);
+      const res = await axios.get(CALENDAR_LIST_API);
+      const data: CalendarEvent[] = res.data || [];
+      setEvents(data);
+      markCalendar(data);
     } catch (err) {
-      console.warn("Home load error:", err);
+      console.error("Calendar fetch error:", err);
+      Alert.alert("Error", "Unable to load calendar events.");
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    loadOnce();
-  }, [loadOnce]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await loadOnce();
-    setRefreshing(false);
-  }, [loadOnce]);
-
-  // ===== Sub Components =====
-  const StatCard = ({ label, value }: { label: string; value: number }) => (
-    <View style={[styles.statCard, { backgroundColor: theme.card }]}>
-      <Text style={[styles.statNumber, { color: theme.text }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: theme.subtext }]}>{label}</Text>
-    </View>
-  );
-
-  // ===== Loading State =====
-  if (loading) {
-    return (
-      <View style={[styles.center, { backgroundColor: theme.background }]}>
-        <StatusBar hidden animated hideTransitionAnimation="fade" />
-        <ActivityIndicator size="large" />
-        <Text style={{ marginTop: 12, color: theme.subtext }}>Loading Sensor Data…</Text>
-      </View>
-    );
-  }
-
-  // ===== Render =====
-  return (
-    <>
-      <StatusBar hidden animated hideTransitionAnimation="fade" />
-
-      <Animated.FlatList
-        data={scans}
-        keyExtractor={(item) => item.id || `${item.createdAt}-${item.food}`}
-        onScroll={onScroll}
-        scrollEventThrottle={16}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-        ListHeaderComponent={
-          <View style={{ padding: 16 }}>
-            <Text style={[styles.header, { color: theme.text }]}>🏠 Freshify Dashboard</Text>
-            <Text style={[styles.subheader, { color: theme.subtext }]}>
-              AI-Powered Food Safety
-            </Text>
-
-            {/* Stats */}
-            <View style={styles.statsContainer}>
-              <StatCard label="Scans" value={safeNumber(stats.totalScans, 0)} />
-              <StatCard label="Fresh" value={safeNumber(stats.freshCount, 0)} />
-              <StatCard label="Spoiled" value={safeNumber(stats.spoiledCount, 0)} />
-            </View>
-
-            {/* Last Sensor */}
-            <View style={[styles.sectionCard, { backgroundColor: theme.card }]}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>📡 Last Sensor Scan</Text>
-              {lastSensor && lastSensor.nh3 != null ? (
-                <Text style={{ color: theme.text }}>
-                  Food: <Text style={styles.bold}>{cap(lastSensor.food)}</Text> | Status:{" "}
-                  <Text style={styles.bold}>{cap(lastSensor.status || "")}</Text> | NH₃:{" "}
-                  <Text style={styles.bold}>{Number(lastSensor.nh3).toFixed(2)} ppm</Text>
-                </Text>
-              ) : (
-                <Text style={{ color: theme.subtext }}>No sensor scans yet</Text>
-              )}
-            </View>
-
-            {/* Last Image */}
-            <View style={[styles.sectionCard, { backgroundColor: theme.card }]}>
-              <Text style={[styles.sectionTitle, { color: theme.text }]}>📷 Last Image Scan</Text>
-              {lastImage ? (
-                <Text style={{ color: theme.text }}>
-                  Food: <Text style={styles.bold}>{cap(lastImage.food)}</Text> | Status:{" "}
-                  <Text style={styles.bold}>{cap(lastImage.status || "")}</Text>
-                </Text>
-              ) : (
-                <Text style={{ color: theme.subtext }}>No image scans yet</Text>
-              )}
-            </View>
-
-            <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 16 }]}>
-              📝 Recent Sensor Checks
-            </Text>
-          </View>
-        }
-        renderItem={({ item }) => {
-          const status = (item.status || "-").toLowerCase();
-          return (
-            <View
-              style={[
-                styles.checkItem,
-                {
-                  backgroundColor:
-                    status === "fresh" ? "#ECFDF5" : status === "spoiled" ? "#FEF2F2" : "#F8FAFC",
-                  borderColor: "#E5E7EB",
-                },
-              ]}
-            >
-              <Text style={styles.checkFood}>{cap(item.food)}</Text>
-              <Text style={styles.checkStatus}>{cap(item.status)}</Text>
-              <Text style={styles.checkDate}>{fmt(item.createdAt)}</Text>
-              {typeof item.nh3 === "number" && isFinite(item.nh3) && (
-                <Text style={styles.checkDate}>NH₃: {item.nh3.toFixed(2)} ppm</Text>
-              )}
-            </View>
-          );
-        }}
-        ListEmptyComponent={
-          <Text style={{ color: theme.subtext, padding: 16 }}>No recent sensor scans.</Text>
-        }
-        contentContainerStyle={{ paddingBottom: 40 }}
-      />
-    </>
-  );
-}
-
-// ===== Styles =====
-const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: "center", alignItems: "center" },
-  header: { fontSize: 24, fontWeight: "700" },
-  subheader: { fontSize: 14, marginTop: 4 },
-  statsContainer: { flexDirection: "row", gap: 12, marginTop: 16 },
-  statCard: { flex: 1, padding: 16, borderRadius: 16, elevation: 1 },
-  statNumber: { fontSize: 22, fontWeight: "700" },
-  statLabel: { fontSize: 12, marginTop: 4 },
-  sectionCard: { padding: 16, borderRadius: 16, marginTop: 16 },
-  sectionTitle: { fontSize: 16, fontWeight: "700" },
-  bold: { fontWeight: "700" },
-  checkItem: {
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginHorizontal: 16,
-    marginTop: 8,
-  },
-  checkFood: { fontSize: 16, fontWeight: "700" },
-  checkStatus: { fontSize: 14, fontWeight: "700", marginTop: 2 },
-  checkDate: { fontSize: 12, marginTop: 2 },
-});
-
-
-
-import React, { useMemo, useCallback, useEffect } from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  RefreshControl,
-} from "react-native";
-import { useTheme } from "@/context/ThemeContext";
-import { useToast } from "@/context/ToastContext";
-import { useNotifyData } from "@/hooks/useNotifyData";
-import { BellAlertIcon, ChipIcon, CameraIcon } from "@/components/Icons";
-import type { AlertItem, NotificationDoc, HistoryItem } from "@/types";
-
-const fmtLocal = (s?: string | null) =>
-  s ? new Date(s).toLocaleString() : "-";
-
-const capitalize = (s?: string | null) =>
-  s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "-";
-
-const parseNotification = (doc: NotificationDoc): AlertItem => {
-  try {
-    const p = JSON.parse(doc.message);
-    return {
-      id: `n-${doc.id}`,
-      source: "notification",
-      food: p.food ?? p.Food ?? "System Message",
-      status: p.status ?? p.Status,
-      ethylene: p.ethylene ?? p.Ethylene ?? null,
-      rgb: p.rgb ?? null,
-      dateISO: p.date ?? p.DateTime ?? doc.createdAt,
-      raw: doc.message,
-    };
-  } catch {
-    return {
-      id: `n-${doc.id}`,
-      source: "notification",
-      food: "System Message",
-      status: "info",
-      ethylene: null,
-      rgb: null,
-      dateISO: doc.createdAt,
-      raw: doc.message,
-    };
-  }
-};
-
-const parseSpoiledFromHistory = (h: HistoryItem): AlertItem | null => {
-  const status = (h.status || "").toLowerCase();
-  if (status !== "spoiled" && status !== "warning") return null;
-  return {
-    id: `h-${h.id}`,
-    source: h.type === "image" ? "image-history" : "sensor-history",
-    food: h.food,
-    status: h.status,
-    ethylene: h.ethylene ?? null,
-    rgb: h.rgb ?? null,
-    dateISO: h.createdAt,
   };
-};
 
-export default function NotificationsPage() {
-  const { theme } = useTheme();
-  const { showToast } = useToast();
-  const { loading, error, getData, refresh } = useNotifyData();
+  // -------------------- Mark Calendar --------------------
+  const markCalendar = (data: CalendarEvent[]) => {
+    const marks: Record<string, any> = {};
+    data.forEach((ev) => {
+      const date = ev.start.split("T")[0];
+      marks[date] = { marked: true, dotColor: theme.tint };
+    });
+    setMarkedDates(marks);
+  };
 
-  const data = getData();
+  // -------------------- Add Event --------------------
+  const handleAddEvent = async () => {
+    if (!title || !selectedDate) {
+      Alert.alert("Missing Info", "Please provide a title and date.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = { title, start: selectedDate, notes };
+      const res = await axios.post(CALENDAR_ADD_API, payload);
 
-  useEffect(() => {
-    if (error) showToast(error, "error");
-  }, [error]);
+      if (res.data?.id || res.data?.ok) {
+        const newEvent: CalendarEvent = { id: res.data.id, ...payload };
+        const updated = [newEvent, ...events];
+        setEvents(updated);
+        markCalendar(updated);
+        scheduleExpiryNotification(newEvent);
 
-  const alerts = useMemo((): AlertItem[] => {
-    if (!data) return [];
-    const fromNotif = data.notifications.map(parseNotification);
-    const fromHist = data.history
-      .map(parseSpoiledFromHistory)
-      .filter((i): i is AlertItem => !!i);
-    const combined = [...fromNotif, ...fromHist];
-    combined.sort(
-      (a, b) => new Date(b.dateISO).getTime() - new Date(a.dateISO).getTime()
-    );
-    return combined;
-  }, [data]);
-
-  const getSourceProps = useCallback(
-    (source: AlertItem["source"], status?: string) => {
-      const s = (status || "").toLowerCase();
-      const color =
-        s === "spoiled"
-          ? theme.statusSpoiled
-          : s === "warning"
-          ? theme.statusWarning
-          : theme.tint;
-      switch (source) {
-        case "notification":
-          return { label: "System", color: theme.subtext, icon: BellAlertIcon };
-        case "sensor-history":
-          return { label: "Sensor", color, icon: ChipIcon };
-        case "image-history":
-          return { label: "Image", color, icon: CameraIcon };
-        default:
-          return { label: "Unknown", color: theme.subtext, icon: BellAlertIcon };
+        Alert.alert("✅ Added", `"${title}" saved to your calendar.`);
+        setModalVisible(false);
+        setTitle("");
+        setNotes("");
       }
-    },
-    [theme]
+    } catch (err) {
+      console.error("Add event error:", err);
+      Alert.alert("Error", "Unable to add event.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // -------------------- Delete Event --------------------
+  const handleDelete = async (id: string) => {
+    try {
+      await axios.delete(`${CALENDAR_DELETE_API}/${id}`);
+      const updated = events.filter((ev) => ev.id !== id);
+      setEvents(updated);
+      markCalendar(updated);
+    } catch (err) {
+      Alert.alert("Error", "Unable to delete event.");
+    }
+  };
+
+  // -------------------- Schedule Notification --------------------
+  const scheduleExpiryNotification = async (event: CalendarEvent) => {
+    try {
+      const date = parseISO(event.start);
+      const notifyDate = addDays(date, -1);
+      const seconds = Math.max(
+        5,
+        Math.floor((notifyDate.getTime() - Date.now()) / 1000)
+      );
+
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: "📅 Reminder",
+          body: `Event "${event.title}" is tomorrow!`,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+          seconds,
+        },
+      });
+    } catch (err) {
+      console.error("Notification error:", err);
+    }
+  };
+
+  // -------------------- Events Filter --------------------
+  const eventsForDate = events.filter(
+    (ev) => ev.start.split("T")[0] === selectedDate
   );
 
+  // -------------------- UI --------------------
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: theme.background }]}
-      refreshControl={
-        <RefreshControl refreshing={loading} onRefresh={refresh} />
-      }
-      contentContainerStyle={{ padding: 16 }}
-    >
-      <View style={styles.header}>
-        <Text style={[styles.headerTitle, { color: theme.text }]}>
-          🔔 Alerts & History
-        </Text>
-        <Text style={[styles.headerSubtitle, { color: theme.subtext }]}>
-          Real-time system alerts and scan history.
-        </Text>
-      </View>
+    <View style={styles.container}>
+      <Calendar
+        markedDates={{
+          ...markedDates,
+          ...(selectedDate
+            ? {
+                [selectedDate]: {
+                  selected: true,
+                  selectedColor: theme.tint,
+                  marked: true,
+                  dotColor: theme.tint,
+                },
+              }
+            : {}),
+        }}
+        onDayPress={(day) => setSelectedDate(day.dateString)}
+      />
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={theme.tint} />
-        </View>
+        <ActivityIndicator size="large" color={theme.tint} style={{ marginTop: 20 }} />
       ) : (
         <>
-          {/* Alerts */}
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              ⚠️ Critical & Advisory Alerts
-            </Text>
-            {alerts.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyCard,
-                  { backgroundColor: theme.card, borderColor: theme.border },
-                ]}
-              >
-                <BellAlertIcon width={48} height={48} color={theme.subtext} />
-                <Text style={[styles.emptyTitle, { color: theme.text }]}>
-                  All Clear!
-                </Text>
-                <Text style={[styles.emptyText, { color: theme.subtext }]}>
-                  No new alerts available.
-                </Text>
-              </View>
-            ) : (
-              alerts.map((item: AlertItem) => {
-                const src = getSourceProps(item.source, item.status);
-                const status = capitalize(item.status);
-                const color =
-                  item.status?.toLowerCase() === "info"
-                    ? theme.subtext
-                    : src.color;
-                const Icon = src.icon;
-
-                return (
-                  <View
-                    key={item.id}
-                    style={[
-                      styles.alertCard,
-                      { backgroundColor: theme.card, borderLeftColor: color },
-                    ]}
-                  >
-                    <View style={styles.row}>
-                      <View
-                        style={[
-                          styles.iconCircle,
-                          { backgroundColor: `${src.color}25` },
-                        ]}
-                      >
-                        <Icon width={22} height={22} color={src.color} />
-                      </View>
+          {selectedDate ? (
+            <View style={styles.eventSection}>
+              <Text style={styles.sectionTitle}>Events on {selectedDate}</Text>
+              {eventsForDate.length > 0 ? (
+                <FlatList
+                  data={eventsForDate}
+                  keyExtractor={(item) => item.id}
+                  renderItem={({ item }) => (
+                    <View style={styles.eventItem}>
                       <View style={{ flex: 1 }}>
-                        <View style={styles.rowBetween}>
-                          <Text style={[styles.foodText, { color: theme.text }]}>
-                            {item.food}
-                          </Text>
-                          <Text
-                            style={[styles.statusText, { color: color }]}
-                          >
-                            {status}
-                          </Text>
-                        </View>
-                        <View style={styles.rowInfo}>
-                          <Text style={[styles.subText, { color: theme.subtext }]}>
-                            {src.label} Alert
-                          </Text>
-                          {item.ethylene && (
-                            <Text style={[styles.subText, { color: theme.subtext }]}>
-                              Ethylene: {item.ethylene} ppm
-                            </Text>
-                          )}
-                        </View>
-                        <Text style={[styles.dateText, { color: theme.subtext }]}>
-                          {fmtLocal(item.dateISO)}
-                        </Text>
-                        {item.raw &&
-                          item.source === "notification" &&
-                          !item.status && (
-                            <Text
-                              style={[
-                                styles.noteText,
-                                {
-                                  color: theme.subtext,
-                                  backgroundColor: theme.background,
-                                },
-                              ]}
-                            >
-                              Note: {item.raw}
-                            </Text>
-                          )}
+                        <Text style={styles.eventTitle}>{item.title}</Text>
+                        {item.notes ? (
+                          <Text style={styles.eventNotes}>{item.notes}</Text>
+                        ) : null}
                       </View>
-                    </View>
-                  </View>
-                );
-              })
-            )}
-          </View>
-
-          {/* History */}
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: theme.text }]}>
-              📜 Full Scan History
-            </Text>
-            {data?.history.map((item: HistoryItem) => {
-              const s = item.status.toLowerCase();
-              const statusColor =
-                s === "fresh"
-                  ? theme.statusFresh
-                  : s === "spoiled"
-                  ? theme.statusSpoiled
-                  : theme.statusWarning;
-              const Icon = item.type === "sensor" ? ChipIcon : CameraIcon;
-
-              return (
-                <View
-                  key={item.id}
-                  style={[
-                    styles.historyCard,
-                    { backgroundColor: theme.card, borderColor: theme.border },
-                  ]}
-                >
-                  <View style={styles.rowBetween}>
-                    <View style={styles.row}>
-                      <Icon width={22} height={22} color={theme.subtext} />
-                      <View style={{ marginLeft: 8 }}>
-                        <Text style={[styles.foodText, { color: theme.text }]}>
-                          {capitalize(item.food)}
-                        </Text>
-                        <Text style={[styles.dateText, { color: theme.subtext }]}>
-                          {fmtLocal(item.createdAt)}
-                        </Text>
-                      </View>
-                    </View>
-                    <View style={{ alignItems: "flex-end" }}>
-                      <Text
-                        style={[styles.statusText, { color: statusColor }]}
+                      <TouchableOpacity
+                        onPress={() => handleDelete(item.id)}
+                        style={styles.deleteButton}
                       >
-                        {capitalize(item.status)}
-                      </Text>
-                      {item.ethylene && (
-                        <Text style={[styles.subText, { color: theme.subtext }]}>
-                          {item.ethylene.toFixed(2)} ppm
-                        </Text>
-                      )}
+                        <Ionicons name="trash" size={20} color="red" />
+                      </TouchableOpacity>
                     </View>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
+                  )}
+                />
+              ) : (
+                <Text style={styles.noEvents}>No events on this day</Text>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.noSelection}>Select a date to view items</Text>
+          )}
         </>
       )}
-    </ScrollView>
-  );
-}
 
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  centered: { alignItems: "center", justifyContent: "center", height: 200 },
-  header: { marginBottom: 20 },
-  headerTitle: { fontSize: 26, fontWeight: "800" },
-  headerSubtitle: { fontSize: 14, marginTop: 4 },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 20, fontWeight: "700", marginBottom: 12 },
-  emptyCard: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 20,
-    alignItems: "center",
-  },
-  emptyTitle: { fontSize: 18, fontWeight: "700", marginTop: 6 },
-  emptyText: { fontSize: 13, textAlign: "center", marginTop: 4 },
-  alertCard: {
-    borderLeftWidth: 4,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 10,
-    elevation: 2,
-  },
-  iconCircle: { padding: 8, borderRadius: 999, marginRight: 8 },
-  row: { flexDirection: "row", alignItems: "center" },
-  rowBetween: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  rowInfo: { flexDirection: "row", gap: 8, marginTop: 4 },
-  foodText: { fontSize: 16, fontWeight: "700" },
-  statusText: { fontSize: 14, fontWeight: "600" },
-  dateText: { fontSize: 12, marginTop: 4 },
-  subText: { fontSize: 13 },
-  noteText: {
-    fontSize: 12,
-    marginTop: 6,
-    padding: 6,
-    borderRadius: 8,
-  },
-  historyCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 10,
-    elevation: 2,
-  },
-});
+      {/* Add Button */}
+      <TouchableOpacity
+        style={[styles.addButton, { backgroundColor: theme.tint }]}
+        onPress={() => setModalVisible(true)}
+      >
+        <Ionicons name="add" size={24} color="#fff" />
+      </TouchableOpacity>
 
-// app/detection/_layout.tsx
-import React, { useEffect } from "react";
-import { Stack, useNavigation } from "expo-router";
-import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { View, StyleSheet, TouchableOpacity } from "react-native";
-import Colors from "@/constants/Colors";
-import { useColorScheme } from "@/components/useColorScheme";
-import HeaderLogo from "@/components/HeaderLogo";
-import HeaderButtons from "./HeaderButtons";
-import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
-
-function DetectionStackInner() {
-  const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme ?? "light"];
-  const navigation = useNavigation();
-  const { showHeader } = useHideOnScroll();
-
-  // Animate full header box fade & slide
-  const headerAnimatedStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 300 }),
-    transform: [
-      { translateY: withTiming(showHeader.value ? 0 : -90, { duration: 300 }) },
-    ],
-  }));
-
-  useEffect(() => {
-    navigation.setOptions({
-      headerStyle: { backgroundColor: theme.card },
-      headerTintColor: theme.text,
-    });
-  }, [navigation, theme]);
-
-  return (
-    <Stack
-      screenOptions={{
-        headerShown: true,
-        header: () => (
-          <Animated.View
-            style={[
-              styles.headerContainer,
-              { backgroundColor: theme.card },
-              headerAnimatedStyle,
-            ]}
-          >
-            <View style={styles.headerContent}>
-              <TouchableOpacity onPress={() => navigation.navigate("(tabs)/Home" as never)}>
-                <HeaderLogo />
+      {/* Add Event Modal */}
+      <Modal visible={modalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Add Calendar Event</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Title"
+              value={title}
+              onChangeText={setTitle}
+            />
+            <TextInput
+              style={[styles.input, { height: 60 }]}
+              placeholder="Notes (optional)"
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setModalVisible(false)}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
-              <HeaderButtons />
+              <TouchableOpacity
+                style={styles.saveButton}
+                onPress={handleAddEvent}
+                disabled={saving}
+              >
+                <Text style={styles.saveText}>
+                  {saving ? "Saving..." : "Save"}
+                </Text>
+              </TouchableOpacity>
             </View>
-          </Animated.View>
-        ),
-        animation: "fade",
-        headerTintColor: theme.text,
-      }}
-    />
+          </View>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
+// -------------------- Styles --------------------
 const styles = StyleSheet.create({
-  headerContainer: {
-    width: "100%",
-    borderBottomWidth: 0.5,
-    borderBottomColor: "#E5E7EB",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+  container: { flex: 1, backgroundColor: "#f8fafc", padding: 10 },
+  eventSection: { marginTop: 20 },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 10,
+    color: "#1e293b",
   },
-  headerContent: {
+  eventItem: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    backgroundColor: "#fff",
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
   },
+  eventTitle: { fontSize: 16, fontWeight: "600" },
+  eventNotes: { fontSize: 13, color: "#64748b" },
+  deleteButton: { marginLeft: 10 },
+  noEvents: { textAlign: "center", color: "#64748b", marginTop: 10 },
+  noSelection: { textAlign: "center", color: "#94a3b8", marginTop: 20 },
+  addButton: {
+    position: "absolute",
+    bottom: 25,
+    right: 25,
+    borderRadius: 30,
+    padding: 15,
+    elevation: 5,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  modalBox: { width: "90%", backgroundColor: "#fff", borderRadius: 15, padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 15 },
+  input: {
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  modalButtons: { flexDirection: "row", justifyContent: "space-between" },
+  cancelButton: {
+    backgroundColor: "#e2e8f0",
+    borderRadius: 10,
+    padding: 10,
+    flex: 1,
+    marginRight: 5,
+    alignItems: "center",
+  },
+  cancelText: { color: "#1e293b" },
+  saveButton: {
+    backgroundColor: "#10b981",
+    borderRadius: 10,
+    padding: 10,
+    flex: 1,
+    marginLeft: 5,
+    alignItems: "center",
+  },
+  saveText: { color: "#fff", fontWeight: "700" },
 });
 
-export default function DetectionSubLayout() {
-  return (
-    <HideOnScrollProvider>
-      <DetectionStackInner />
-    </HideOnScrollProvider>
-  );
-}
+
+
 

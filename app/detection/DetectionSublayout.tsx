@@ -1,3 +1,4 @@
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\detection\DetectionSublayout.tsx
 import React, { useEffect } from "react";
 import { Stack, useNavigation } from "expo-router";
 import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
