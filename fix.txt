@@ -1,0 +1,1391 @@
+fix
+
+// app/(tabs)/_layout.tsx
+import React, { useEffect } from "react";
+import { View } from "react-native";
+import { Tabs, useNavigation } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import Animated, { interpolate, Extrapolate, useAnimatedStyle } from "react-native-reanimated";
+
+import HeaderLogo from "@/components/HeaderLogo";
+import HeaderButtons from "@/app/detection/HeaderButtons";
+import { Palettes } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+function TabsInner() {
+  const colorScheme = useColorScheme();
+  const theme = colorScheme && Palettes[colorScheme] ? Palettes[colorScheme] : Palettes.dark;
+  const navigation = useNavigation();
+  const { scrollY } = useHideOnScroll();
+
+  const headerFade = useAnimatedStyle(() => {
+    const opacity = interpolate(scrollY.value, [0, 120], [1, 0], Extrapolate.CLAMP);
+    return { opacity };
+  });
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+    });
+  }, [navigation, theme]);
+
+  return (
+    <Tabs
+      screenOptions={{
+        headerShown: true,
+        headerTitle: "",
+        headerTintColor: theme.text,
+        headerStyle: { backgroundColor: theme.card },
+        tabBarActiveTintColor: theme.tint,
+        tabBarInactiveTintColor: theme.subtext,
+        tabBarStyle: { backgroundColor: theme.card, height: 60 },
+        headerLeft: () => (
+          <Animated.View style={headerFade}>
+            <HeaderLogo />
+          </Animated.View>
+        ),
+      }}
+    >
+      <Tabs.Screen
+        name="Home"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="home" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Detection"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="search" size={22} color={color} />,
+          headerRight: () => (
+            <Animated.View style={headerFade}>
+              <HeaderButtons />
+            </Animated.View>
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="Recipes"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="book" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Storage"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="archive" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Notifications"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="Blog"
+        options={{
+          tabBarIcon: ({ color }) => <Ionicons name="newspaper-outline" size={22} color={color} />,
+        }}
+      />
+    </Tabs>
+  );
+}
+
+export default function TabLayout() {
+  return (
+    <HideOnScrollProvider>
+      <View style={{ flex: 1 }}>
+        <TabsInner />
+      </View>
+    </HideOnScrollProvider>
+  );
+}
+
+
+
+
+
+ WARN  `expo-notifications` functionality is not fully supported in Expo Go:
+We recommend you instead use a development build to avoid limitations. Learn more: https://expo.fyi/dev-client.
+ ERROR  expo-notifications: Android Push notifications (remote notifications) functionality provided by expo-notifications was removed from Expo Go with the release of SDK 53. Use a development build instead of Expo Go. Read more at https://docs.expo.dev/develop/development-builds/introduction/.
+
+Call Stack
+  construct (<native>)
+  apply (<native>)
+  _construct (node_modules\@babel\runtime\helpers\construct.js)
+  Wrapper (node_modules\@babel\runtime\helpers\wrapNativeSuper.js)
+  construct (<native>)
+  _callSuper (node_modules\@babel\runtime\helpers\callSuper.js)
+  NamelessError (node_modules\@expo\metro-runtime\src\metroServerLogs.native.ts)
+  captureCurrentStack (node_modules\@expo\metro-runtime\src\metroServerLogs.native.ts)
+  HMRClient.log (node_modules\@expo\metro-runtime\src\metroServerLogs.native.ts)
+  console.level (node_modules\react-native\Libraries\Core\setUpDeveloperTools.js)
+  warnOfExpoGoPushUsage (node_modules\expo-notifications\build\warnOfExpoGoPushUsage.js)
+  addPushTokenListener (node_modules\expo-notifications\build\TokenEmitter.js)
+  <global> (node_modules\expo-notifications\build\DevicePushTokenAutoRegistration.fx.js)
+  loadModuleImplementation (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)     
+  guardedLoadModule (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  metroRequire (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  <global> (node_modules\expo-notifications\build\getExpoPushTokenAsync.js)
+  loadModuleImplementation (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)     
+  guardedLoadModule (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  metroRequire (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  <global> (node_modules\expo-notifications\build\index.js)
+  loadModuleImplementation (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)     
+  guardedLoadModule (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  metroRequire (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  <global> (app\detection\calender.tsx)
+  loadModuleImplementation (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)     
+  guardedLoadModule (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  metroRequire (node_modules\expo\node_modules\@expo\cli\build\metro-require\require.js)
+  Object.defineProperties$argument_1.detectionCalenderTsx.get (app)
+  metroContext (app)
+  node.loadRoute (node_modules\expo-router\build\getRoutesCore.js)
+  getDirectoryTree (node_modules\expo-router\build\getRoutesCore.js)
+  getDirectoryTree (node_modules\expo-router\build\getRoutesCore.js)
+  getRoutes (node_modules\expo-router\build\getRoutesCore.js)
+  getRoutes (node_modules\expo-router\build\getRoutes.js)
+  useStore (node_modules\expo-router\build\global-state\router-store.js)
+  ContextNavigator (node_modules\expo-router\build\ExpoRoot.js)
+  callComponent.reactStackBottomFrame (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)
+  renderWithHooks (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)      
+  updateFunctionComponent (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)
+  beginWork (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)
+  runWithFiberInDEV (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)    
+  performUnitOfWork (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)    
+  workLoopSync (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)
+  renderRootSync (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)       
+  performWorkOnRoot (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)    
+  performWorkOnRootViaSchedulerTask (node_modules\react-native\Libraries\Renderer\implementations\ReactFabric-dev.js)
+
+Call Stack
+  ExpoRoot (node_modules\expo-router\build\ExpoRoot.js)
+  App (node_modules\expo-router\build\qualified-entry.js)
+  WithDevTools (node_modules\expo\src\launch\withDevTools.tsx)
+ WARN  [Layout children]: No route named "Detection" exists in nested children: ["Blog", "Home", "detection", "notifications", "recipes", "storage"]
+ WARN  [Layout children]: No route named "Recipes" exists in nested children: ["Blog", "Home", "detection", "notifications", "recipes", "storage"]
+ WARN  [Layout children]: No route named "Storage" exists in nested children: ["Blog", "Home", "detection", "notifications", "recipes", "storage"]
+ WARN  [Layout children]: No route named "Notifications" exists in nested children: ["Blog", "Home", "detection", "notifications", "recipes", "storage"]
+
+
+// components/HeaderLogo.tsx
+import React from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Platform,
+  TouchableOpacity,
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import MaskedView from "@react-native-masked-view/masked-view";
+import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
+
+import { Palettes as Colors } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+
+type HeaderLogoProps = {
+  /** Base text size; header icon scales from this. Default: 22 */
+  size?: number;
+  /** Show/Hide leaf icon. Default: true */
+  showIcon?: boolean;
+};
+
+export default function HeaderLogo({ size = 22, showIcon = true }: HeaderLogoProps) {
+  const colorScheme = useColorScheme();
+  const theme = Colors.dark;
+  const router = useRouter();
+
+  // ✅ tuple for type safety
+  const gradientColors =
+    colorScheme === "dark"
+      ? (["#34D399", "#6EE7B7"] as const)
+      : (["#10B981", "lightgreen"] as const);
+
+  const LogoText = (
+    <Text
+      style={[styles.logoText, { fontSize: size, lineHeight: size * 1.15 }]}
+      accessibilityRole="header"
+      accessibilityLabel="FreshiFy"
+    >
+      FreshiFy
+    </Text>
+  );
+
+  // ✅ Handle navigation when logo is tapped
+  const handleLogoPress = () => {
+    router.push("/(tabs)/Home");
+  };
+
+  return (
+    <TouchableOpacity
+      onPress={handleLogoPress}
+      activeOpacity={0.7}
+      style={styles.touchableArea}
+    >
+      <View style={styles.logoContainer}>
+        {showIcon && (
+          <Ionicons
+            name="leaf"
+            size={Math.round(size * 1.18)}
+            color={theme.tint}
+            style={{ marginRight: 6 }}
+          />
+        )}
+
+        {Platform.OS === "web" ? (
+          // Web fallback
+          <Text
+            style={[
+              styles.logoText,
+              { fontSize: size, color: theme.tint, lineHeight: size * 1.15 },
+            ]}
+          >
+            FreshiFy
+          </Text>
+        ) : (
+          <MaskedView maskElement={LogoText}>
+            <LinearGradient
+              colors={gradientColors}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+            >
+              {/* Invisible text defines gradient bounds */}
+              <Text
+                style={[
+                  styles.logoText,
+                  { fontSize: size, opacity: 0, lineHeight: size * 1.15 },
+                ]}
+              >
+                FreshiFy
+              </Text>
+            </LinearGradient>
+          </MaskedView>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  touchableArea: {
+    marginLeft: 10,
+  },
+  logoContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  logoText: {
+    fontWeight: "900",
+    letterSpacing: 0.5,
+  },
+});
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\_layout.tsx
+import React from "react";
+import { Slot } from "expo-router";
+import { ThemeProvider } from "@/context/ThemeContext";
+import { ToastProvider } from "@/context/ToastContext";
+import { ScanProvider } from "@/context/ScanContext";
+import { HideOnScrollProvider } from "@/hooks/useHideOnScroll";
+
+export default function RootLayout() {
+  return (
+    <ThemeProvider>
+      <ToastProvider>
+        <ScanProvider>
+          <HideOnScrollProvider>
+            <Slot />
+          </HideOnScrollProvider>
+        </ScanProvider>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\detection\DetectionSublayout.tsx
+import React, { useEffect } from "react";
+import { Stack, useNavigation } from "expo-router";
+import Animated, { useAnimatedStyle, withTiming } from "react-native-reanimated";
+
+import { Palettes as Colors } from "@/constants/Colors";
+import { useColorScheme } from "@/components/useColorScheme";
+import HeaderLogo from "@/components/HeaderLogo";
+import HeaderButtons from "./HeaderButtons";
+import { useHideOnScroll } from "@/hooks/useHideOnScroll";
+
+export default function DetectionSubLayout() {
+  const colorScheme = useColorScheme();
+  const theme = Colors.light;
+  const navigation = useNavigation();
+  const { showHeader } = useHideOnScroll();
+
+  // ✅ Animate header fade + slide
+  const headerAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: withTiming(showHeader.value ? 1 : 0, { duration: 250 }),
+    transform: [
+      { translateY: withTiming(showHeader.value ? 0 : -70, { duration: 250 }) },
+    ],
+  }));
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerStyle: { backgroundColor: theme.card },
+      headerTintColor: theme.text,
+    });
+  }, [navigation, theme]);
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: true,
+        headerTintColor: theme.text,
+        headerStyle: { backgroundColor: theme.card },
+        headerTitle: "",
+        // ✅ Full animated header (logo + buttons fade together)
+        header: () => (
+          <Animated.View
+            style={[
+              {
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                backgroundColor: theme.card,
+                borderBottomWidth: 0.4,
+                borderBottomColor: "#E5E7EB",
+              },
+              headerAnimatedStyle,
+            ]}
+          >
+            <HeaderLogo />
+            <HeaderButtons />
+          </Animated.View>
+        ),
+        animation: "fade",
+      }}
+    />
+  );
+}
+
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\hooks\useHideOnScroll.tsx
+import React, { createContext, useContext, useRef } from "react";
+import type { NativeScrollEvent, NativeSyntheticEvent } from "react-native";
+import {
+  useSharedValue,
+  useAnimatedScrollHandler,
+  SharedValue,
+} from "react-native-reanimated";
+
+type ScrollCtx = {
+  scrollY: SharedValue<number>;
+  onScroll: (...args: any[]) => void;
+  onNativeScroll: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  showHeader: SharedValue<boolean>;
+  headerHeight: SharedValue<number>;
+  headerTranslateY: SharedValue<number>;
+};
+
+const ScrollContext = createContext<ScrollCtx | null>(null);
+
+export const HideOnScrollProvider = ({ children }: { children: React.ReactNode }) => {
+  const scrollY = useSharedValue(0);
+  const showHeader = useSharedValue(true);
+  const lastY = useRef(0);
+
+  // Header collapse values
+  const headerHeight = useSharedValue(80); // initial header height
+  const headerTranslateY = useSharedValue(0);
+
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      const y = event?.contentOffset?.y ?? 0;
+      const diff = y - lastY.current;
+
+      // Hide header if scrolling down, show if scrolling up
+      if (Math.abs(diff) > 2) {
+        showHeader.value = diff > 0 ? false : true;
+
+        // Animate header collapse
+        headerHeight.value = showHeader.value ? 80 : 0;
+        headerTranslateY.value = showHeader.value ? 0 : -80;
+      }
+
+      scrollY.value = y;
+      lastY.current = y;
+    },
+  });
+
+  const onNativeScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = e.nativeEvent.contentOffset.y;
+    const diff = y - lastY.current;
+
+    if (Math.abs(diff) > 2) {
+      showHeader.value = diff > 0 ? false : true;
+
+      headerHeight.value = showHeader.value ? 80 : 0;
+      headerTranslateY.value = showHeader.value ? 0 : -80;
+    }
+
+    scrollY.value = y;
+    lastY.current = y;
+  };
+
+  return (
+    <ScrollContext.Provider
+      value={{
+        scrollY,
+        onScroll,
+        onNativeScroll,
+        showHeader,
+        headerHeight,
+        headerTranslateY,
+      }}
+    >
+      {children}
+    </ScrollContext.Provider>
+  );
+};
+
+export const useHideOnScroll = (): ScrollCtx => {
+  const ctx = useContext(ScrollContext);
+  if (!ctx) {
+    throw new Error("❌ useHideOnScroll must be used inside <HideOnScrollProvider>");
+  }
+  return ctx;
+};
+
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\hooks\useNotifyData.ts
+import { useEffect, useState, useCallback } from "react";
+import axios from "axios";
+import { NOTIFY_BACKEND, SENSOR_BACKEND } from "@/constants/config";
+
+type NotificationDoc = { id: string; message: string; createdAt: string };
+type HistoryItem = {
+  id: string;
+  type: "image" | "sensor";
+  food: string;
+  status: string;
+  ethylene?: number | null;
+  rgb?: number[] | null;
+  createdAt: string;
+};
+
+export const useNotifyData = () => {
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<{ notifications: NotificationDoc[]; history: HistoryItem[] }>({
+    notifications: [],
+    history: [],
+  });
+
+  const fetchData = useCallback(async () => {
+    setError(null);
+    setLoading(true);
+    try {
+      const [notifRes, histRes] = await Promise.all([
+        axios.get<NotificationDoc[]>(`${NOTIFY_BACKEND}/notifications?limit=50`, { timeout: 7000 }),
+        axios.get<HistoryItem[]>(`${SENSOR_BACKEND}/history?limit=50`, { timeout: 7000 }),
+      ]);
+      setData({
+        notifications: notifRes.data || [],
+        history: histRes.data || [],
+      });
+    } catch (err: any) {
+      setError(err.message || "Failed to fetch alerts");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchData();
+    const interval = setInterval(fetchData, 15000);
+    return () => clearInterval(interval);
+  }, [fetchData]);
+
+  return { loading, error, getData: () => data, refresh: fetchData };
+};
+
+
+import React, { useEffect, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  Modal,
+  TextInput,
+  FlatList,
+  Alert,
+  ActivityIndicator,
+} from "react-native";
+import { Calendar } from "react-native-calendars";
+import { Ionicons } from "@expo/vector-icons";
+import axios from "axios";
+import * as Notifications from "expo-notifications";
+import { parseISO, addDays } from "date-fns"; // ✅ Correct for date-fns v3
+
+import { useTheme } from "@/context/ThemeContext";
+import {
+  CALENDAR_ADD_API,
+  CALENDAR_LIST_API,
+  CALENDAR_DELETE_API,
+} from "@/constants/config";
+
+// -------------------- Types --------------------
+type CalendarEvent = {
+  id: string;
+  title: string;
+  start: string;
+  end?: string;
+  notes?: string;
+};
+
+// -------------------- Component --------------------
+export default function CalendarScreen() {
+  const { theme } = useTheme();
+  const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [modalVisible, setModalVisible] = useState(false);
+  const [title, setTitle] = useState("");
+  const [notes, setNotes] = useState("");
+  const [markedDates, setMarkedDates] = useState<Record<string, any>>({});
+  const [saving, setSaving] = useState(false);
+
+  // -------------------- Notifications Setup --------------------
+  useEffect(() => {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: false,
+        shouldSetBadge: false,
+      }),
+    });
+    fetchEvents();
+  }, []);
+
+  // -------------------- Fetch Events --------------------
+  const fetchEvents = async () => {
+    setLoading(true);
+    try {
+      const res = await axios.get(CALENDAR_LIST_API);
+      const data: CalendarEvent[] = res.data || [];
+      setEvents(data);
+      markCalendar(data);
+    } catch (err) {
+      console.error("Calendar fetch error:", err);
+      Alert.alert("Error", "Unable to load calendar events.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // -------------------- Mark Calendar --------------------
+  const markCalendar = (data: CalendarEvent[]) => {
+    const marks: Record<string, any> = {};
+    data.forEach((ev) => {
+      const date = ev.start.split("T")[0];
+      marks[date] = { marked: true, dotColor: theme.tint };
+    });
+    setMarkedDates(marks);
+  };
+
+  // -------------------- Add Event --------------------
+  const handleAddEvent = async () => {
+    if (!title || !selectedDate) {
+      Alert.alert("Missing Info", "Please provide a title and date.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = { title, start: selectedDate, notes };
+      const res = await axios.post(CALENDAR_ADD_API, payload);
+
+      if (res.data?.id || res.data?.ok) {
+        const newEvent: CalendarEvent = { id: res.data.id, ...payload };
+        const updated = [newEvent, ...events];
+        setEvents(updated);
+        markCalendar(updated);
+        scheduleExpiryNotification(newEvent);
+
+        Alert.alert("✅ Added", `"${title}" saved to your calendar.`);
+        setModalVisible(false);
+        setTitle("");
+        setNotes("");
+      }
+    } catch (err) {
+      console.error("Add event error:", err);
+      Alert.alert("Error", "Unable to add event.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // -------------------- Delete Event --------------------
+  const handleDelete = async (id: string) => {
+    try {
+      await axios.delete(`${CALENDAR_DELETE_API}/${id}`);
+      const updated = events.filter((ev) => ev.id !== id);
+      setEvents(updated);
+      markCalendar(updated);
+    } catch (err) {
+      Alert.alert("Error", "Unable to delete event.");
+    }
+  };
+
+  // -------------------- Schedule Notification --------------------
+  // -------------------- Schedule Notification --------------------
+
+
+
+// remove import parseISO from "date-fns/parseISO";
+// remove import { addDays } from "date-fns/addDays";
+
+const scheduleExpiryNotification = async (event: CalendarEvent) => {
+  try {
+    const date = new Date(event.start);
+    const notifyDate = new Date(date);
+    notifyDate.setDate(date.getDate() - 1);
+
+    const seconds = Math.max(
+      5,
+      Math.floor((notifyDate.getTime() - Date.now()) / 1000)
+    );
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "📅 Reminder",
+        body: `Event "${event.title}" is tomorrow!`,
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds,
+      },
+    });
+  } catch (err) {
+    console.error("Notification error:", err);
+  }
+};
+
+
+
+  // -------------------- Events Filter --------------------
+  const eventsForDate = events.filter(
+    (ev) => ev.start.split("T")[0] === selectedDate
+  );
+
+  // -------------------- UI --------------------
+  return (
+    <View style={styles.container}>
+      <Calendar
+        markedDates={{
+          ...markedDates,
+          ...(selectedDate
+            ? {
+                [selectedDate]: {
+                  selected: true,
+                  selectedColor: theme.tint,
+                  marked: true,
+                  dotColor: theme.tint,
+                },
+              }
+            : {}),
+        }}
+        onDayPress={(day) => setSelectedDate(day.dateString)}
+      />
+
+      {loading ? (
+        <ActivityIndicator size="large" color={theme.tint} style={{ marginTop: 20 }} />
+      ) : (
+        <>
+          {selectedDate ? (
+            <View style={styles.eventSection}>
+              <Text style={styles.sectionTitle}>Events on {selectedDate}</Text>
+              {eventsForDate.length > 0 ? (
+                <FlatList
+                  data={eventsForDate}
+                  keyExtractor={(item) => item.id}
+                  renderItem={({ item }) => (
+                    <View style={styles.eventItem}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.eventTitle}>{item.title}</Text>
+                        {item.notes ? (
+                          <Text style={styles.eventNotes}>{item.notes}</Text>
+                        ) : null}
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => handleDelete(item.id)}
+                        style={styles.deleteButton}
+                      >
+                        <Ionicons name="trash" size={20} color="red" />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                />
+              ) : (
+                <Text style={styles.noEvents}>No events on this day</Text>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.noSelection}>Select a date to view items</Text>
+          )}
+        </>
+      )}
+
+      {/* Add Button */}
+      <TouchableOpacity
+        style={[styles.addButton, { backgroundColor: theme.tint }]}
+        onPress={() => setModalVisible(true)}
+      >
+        <Ionicons name="add" size={24} color="#fff" />
+      </TouchableOpacity>
+
+      {/* Add Event Modal */}
+      <Modal visible={modalVisible} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalTitle}>Add Calendar Event</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Title"
+              value={title}
+              onChangeText={setTitle}
+            />
+            <TextInput
+              style={[styles.input, { height: 60 }]}
+              placeholder="Notes (optional)"
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+            />
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setModalVisible(false)}
+              >
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.saveButton}
+                onPress={handleAddEvent}
+                disabled={saving}
+              >
+                <Text style={styles.saveText}>
+                  {saving ? "Saving..." : "Save"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+// -------------------- Styles --------------------
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: "#f8fafc", padding: 10 },
+  eventSection: { marginTop: 20 },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    marginBottom: 10,
+    color: "#1e293b",
+  },
+  eventItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#fff",
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: 8,
+    shadowColor: "#000",
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  eventTitle: { fontSize: 16, fontWeight: "600" },
+  eventNotes: { fontSize: 13, color: "#64748b" },
+  deleteButton: { marginLeft: 10 },
+  noEvents: { textAlign: "center", color: "#64748b", marginTop: 10 },
+  noSelection: { textAlign: "center", color: "#94a3b8", marginTop: 20 },
+  addButton: {
+    position: "absolute",
+    bottom: 25,
+    right: 25,
+    borderRadius: 30,
+    padding: 15,
+    elevation: 5,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  modalBox: { width: "90%", backgroundColor: "#fff", borderRadius: 15, padding: 20 },
+  modalTitle: { fontSize: 18, fontWeight: "700", marginBottom: 15 },
+  input: {
+    borderWidth: 1,
+    borderColor: "#d1d5db",
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  modalButtons: { flexDirection: "row", justifyContent: "space-between" },
+  cancelButton: {
+    backgroundColor: "#e2e8f0",
+    borderRadius: 10,
+    padding: 10,
+    flex: 1,
+    marginRight: 5,
+    alignItems: "center",
+  },
+  cancelText: { color: "#1e293b" },
+  saveButton: {
+    backgroundColor: "#10b981",
+    borderRadius: 10,
+    padding: 10,
+    flex: 1,
+    marginLeft: 5,
+    alignItems: "center",
+  },
+  saveText: { color: "#fff", fontWeight: "700" },
+});
+
+
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\detection\calculator.tsx
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  TextInput,
+  Animated,
+  Easing,
+  ToastAndroid,
+  Platform,
+  Alert,
+  ActivityIndicator,
+  ScrollView,
+} from "react-native";
+import DateTimePicker from "@react-native-community/datetimepicker";
+import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaView } from "react-native-safe-area-context";
+
+import { SENSOR_BACKEND, IMAGE_BACKEND, CALC_API_BASE } from "@/constants/config";
+
+type FoodItem = { emoji: string; name: string };
+
+// ✅ Emoji foods (single-select)
+const FOODS: FoodItem[] = [
+  { emoji: "🍎", name: "Apple" },
+  { emoji: "🍌", name: "Banana" },
+  { emoji: "🍅", name: "Tomato" },
+  { emoji: "🫑", name: "Bell Pepper" },
+  { emoji: "🍈", name: "Bittergourd" },
+  { emoji: "🥕", name: "Carrot" },
+];
+
+// 👉 Change this to your deployed API base if needed
+const API_BASE = CALC_API_BASE;
+
+
+export default function CostCalculatorScreen() {
+  // Steps: 1 = Food, 2 = Value, 3 = Date
+  const [step, setStep] = useState(1);
+
+  const [selectedFood, setSelectedFood] = useState<FoodItem | null>(null);
+  const [value, setValue] = useState<string>(""); // INT string
+  const [date, setDate] = useState<Date>(new Date());
+  const [showDatePicker, setShowDatePicker] = useState(false);
+
+  const [loadingSummary, setLoadingSummary] = useState(false);
+  const [summary, setSummary] = useState<any>(null);
+
+  // Animated title
+  const titleAnim = useRef(new Animated.Value(0)).current;
+  // Progress bar animation
+  const progressAnim = useRef(new Animated.Value(0)).current;
+
+  const progress = useMemo(() => step / 3, [step]); // 0..1
+
+  useEffect(() => {
+    Animated.timing(titleAnim, {
+      toValue: 1,
+      duration: 1200,
+      easing: Easing.bounce,
+      useNativeDriver: true,
+    }).start();
+  }, []);
+
+  useEffect(() => {
+    Animated.timing(progressAnim, {
+      toValue: progress,
+      duration: 300,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: false,
+    }).start();
+  }, [progress]);
+
+  useEffect(() => {
+    fetchSummary();
+  }, []);
+
+  const showToast = (msg: string) => {
+    if (Platform.OS === "android") ToastAndroid.show(msg, ToastAndroid.SHORT);
+    else Alert.alert(msg);
+  };
+
+  const validateStep = () => {
+    if (step === 1 && !selectedFood) {
+      showToast("Please select a food.");
+      return false;
+    }
+    if (step === 2 && (!value || !/^\d+$/.test(value))) {
+      showToast("Please enter a valid integer value.");
+      return false;
+    }
+    return true;
+  };
+
+  const next = () => {
+    if (!validateStep()) return;
+    if (step < 3) setStep(step + 1);
+  };
+  const back = () => setStep((s) => Math.max(1, s - 1));
+
+  const save = async () => {
+    if (!selectedFood || !/^\d+$/.test(value)) {
+      return showToast("Please complete all fields.");
+    }
+    try {
+      const payload = {
+        user: "chamika",
+        food: selectedFood.name,
+        value: Number(value),
+        date: date.toISOString(),
+        kind: "entry",
+      };
+      const res = await fetch(`${API_BASE}/api/records`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error("Failed to save");
+      showToast("Saved Successfully ✅");
+      // Refresh summary
+      await fetchSummary();
+      // Reset only the value (keep food for future quick add)
+      setValue("");
+    } catch (e) {
+      console.error(e);
+      showToast("Save failed");
+    }
+  };
+
+  const addBonus = async () => {
+    // Ask for integer value using a simple prompt-like flow
+    // If you have a custom modal, replace with it.
+    const bonusString = await promptNumber("Enter bonus amount (INT)");
+    if (!bonusString) return;
+    if (!/^\d+$/.test(bonusString)) {
+      return showToast("Please enter a valid integer.");
+    }
+    if (!selectedFood) {
+      return showToast("Select a food before adding bonus.");
+    }
+    try {
+      const payload = {
+        user: "chamika",
+        food: selectedFood.name,
+        value: Number(bonusString),
+        date: new Date().toISOString(), // bonus can be “now”
+        kind: "bonus",
+      };
+      const res = await fetch(`${API_BASE}/api/records`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (!json.ok) throw new Error("Failed to save bonus");
+      showToast("Saved Successfully ✅");
+      await fetchSummary();
+    } catch (e) {
+      console.error(e);
+      showToast("Bonus save failed");
+    }
+  };
+
+  const fetchSummary = async () => {
+    try {
+      setLoadingSummary(true);
+      const res = await fetch(`${API_BASE}/api/summary?user=chamika`);
+      const json = await res.json();
+      setSummary(json);
+    } catch (e) {
+      console.error(e);
+      showToast("Failed to load summary");
+    } finally {
+      setLoadingSummary(false);
+    }
+  };
+
+  // Tiny helper to simulate a prompt in RN
+  const promptNumber = (title: string) =>
+    new Promise<string | null>((resolve) => {
+      if (Platform.OS === "ios") {
+        Alert.prompt(
+          title,
+          undefined,
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+            {
+              text: "OK",
+              onPress: (text: any) => resolve(text ?? null),
+            },
+          ],
+          "plain-text"
+        );
+      } else {
+        // Android: simple fallback with a modal-like input is recommended.
+        // For brevity, use a quick single-field overlay:
+        // You can replace with react-native-dialog or your own modal.
+        // Here we use a temporary Alert and ask user to enter from Step 2 field.
+        Alert.alert(
+          title,
+          "Enter the bonus amount in the value field, then press OK.",
+          [
+            { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
+            {
+              text: "OK",
+              onPress: () => resolve(value || null),
+            },
+          ]
+        );
+      }
+    });
+
+  const progressWidth = progressAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0%", "100%"],
+  });
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* 🪄 Animated Title */}
+        <Animated.Text
+          style={[
+            styles.title,
+            {
+              transform: [
+                {
+                  scale: titleAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0.8, 1],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          💸 Don’t worry, I will give bill end of month
+        </Animated.Text>
+
+        {/* 📊 Stepper with animated progress bar */}
+        <View style={styles.stepperWrap}>
+          <View style={styles.progressBg}>
+            <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
+          </View>
+          <View style={styles.stepLabels}>
+            <Text style={[styles.stepLabel, step >= 1 && styles.stepActive]}>Select</Text>
+            <Text style={[styles.stepLabel, step >= 2 && styles.stepActive]}>Value</Text>
+            <Text style={[styles.stepLabel, step >= 3 && styles.stepActive]}>Date</Text>
+          </View>
+        </View>
+
+        {/* 📍 Step content */}
+        {step === 1 && (
+          <View style={styles.foodContainer}>
+            {FOODS.map((food) => (
+              <TouchableOpacity
+                key={food.name}
+                style={[
+                  styles.foodButton,
+                  selectedFood?.name === food.name && styles.selectedFood,
+                ]}
+                onPress={() => setSelectedFood(food)}
+              >
+                <Text style={styles.foodEmoji}>{food.emoji}</Text>
+                <Text style={styles.foodLabel}>{food.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
+
+        {step === 2 && (
+          <View>
+            <Text style={styles.label}>Enter value (INT):</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., 500"
+              keyboardType="number-pad"
+              value={value}
+              onChangeText={(t) => {
+                // keep only digits
+                const cleaned = t.replace(/[^\d]/g, "");
+                setValue(cleaned);
+              }}
+            />
+          </View>
+        )}
+
+        {step === 3 && (
+          <View style={styles.dateContainer}>
+            <TouchableOpacity onPress={() => setShowDatePicker(true)}>
+              <Text style={styles.dateText}>📆 {date.toDateString()}</Text>
+            </TouchableOpacity>
+            {showDatePicker && (
+              <DateTimePicker
+                value={date}
+                mode="date"
+                display="default"
+                onChange={(_e, selected) => {
+                  setShowDatePicker(false);
+                  if (selected) setDate(selected);
+                }}
+              />
+            )}
+          </View>
+        )}
+
+        {/* 🧮 Action row */}
+        <View style={styles.actionsRow}>
+          <TouchableOpacity style={styles.navBtn} onPress={back} disabled={step === 1}>
+            <Text style={styles.navText}>{step === 1 ? " " : "⬅ Back"}</Text>
+          </TouchableOpacity>
+
+          {step < 3 ? (
+            <TouchableOpacity style={styles.nextButton} onPress={next}>
+              <Text style={styles.nextButtonText}>Next ➡</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity style={styles.saveButton} onPress={save}>
+              <Ionicons name="calculator" size={22} color="#fff" />
+              <Text style={styles.saveButtonText}>Cal & Save</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        {/* 🎁 Bonus button */}
+        <TouchableOpacity style={styles.bonusButton} onPress={addBonus}>
+          <Text style={styles.bonusText}>➕ Add Bonus</Text>
+        </TouchableOpacity>
+
+        {/* 📦 Latest Updated Bill (summary card) */}
+        <View style={styles.summaryCard}>
+          <Text style={styles.summaryTitle}>Latest Updated Bill</Text>
+          {loadingSummary ? (
+            <ActivityIndicator />
+          ) : summary?.ok ? (
+            <>
+              <Row label="Selected Food" value={summary.latestFood ?? "—"} />
+              <Row
+                label="Current Total cost"
+                value={`Rs. ${(summary.currentTotalCost ?? 0).toLocaleString()}`}
+              />
+              <Row
+                label="Total Bonus"
+                value={`Rs. ${(summary.totalBonus ?? 0).toLocaleString()}`}
+              />
+              <Row
+                label="Net Amount"
+                value={`Rs. ${(summary.netAmount ?? 0).toLocaleString()}`}
+              />
+              <Row
+                label="Last updated date"
+                value={
+                  summary.lastUpdatedDate
+                    ? new Date(summary.lastUpdatedDate).toDateString()
+                    : "—"
+                }
+              />
+              <Row
+                label="Month start date"
+                value={
+                  summary.monthStartDate
+                    ? new Date(summary.monthStartDate).toDateString()
+                    : "—"
+                }
+              />
+              <Row
+                label="Bill printed"
+                value={
+                  summary.billPrintedDate
+                    ? new Date(summary.billPrintedDate).toDateString()
+                    : "—"
+                }
+              />
+              <Row
+                label="Remaining days for month end"
+                value={summary.remainingDays ?? "—"}
+              />
+            </>
+          ) : (
+            <Text style={{ color: "#ef4444" }}>No data yet.</Text>
+          )}
+        </View>
+
+        {/* 📝 Example scenario hint */}
+        <View style={styles.exampleCard}>
+          <Text style={styles.exampleTitle}>Example</Text>
+          <Text style={styles.exampleText}>🍌</Text>
+          <Text style={styles.exampleText}>2025.10.01</Text>
+          <Text style={styles.exampleText}>500 — didn’t press Cal & Save (not saved)</Text>
+          <Text style={styles.exampleText}>100 — pressed Bonus (saved)</Text>
+          <Text style={styles.exampleText}>Both entries & bonuses are saved separately.</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+// Small row component
+const Row = ({ label, value }: { label: string; value: string | number }) => (
+  <View style={styles.row}>
+    <Text style={styles.rowLabel}>{label}</Text>
+    <Text style={styles.rowValue}>{String(value)}</Text>
+  </View>
+);
+
+const styles = StyleSheet.create({
+  container: { flex: 1, padding: 20, backgroundColor: "#f8fafc" },
+  title: {
+    fontSize: 18,
+    fontWeight: "700",
+    textAlign: "center",
+    marginBottom: 16,
+    color: "#2563eb",
+  },
+  stepperWrap: { marginBottom: 16 },
+  progressBg: {
+    height: 8,
+    backgroundColor: "#e2e8f0",
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  progressFill: { height: 8, backgroundColor: "#2563eb" },
+  stepLabels: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 6,
+  },
+  stepLabel: { fontSize: 12, color: "#94a3b8" },
+  stepActive: { color: "#2563eb", fontWeight: "700" },
+  foodContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  foodButton: {
+    alignItems: "center",
+    padding: 12,
+    margin: 6,
+    borderRadius: 16,
+    backgroundColor: "#e2e8f0",
+    width: 92,
+  },
+  selectedFood: { backgroundColor: "#2563eb" },
+  foodEmoji: { fontSize: 34 },
+  foodLabel: { marginTop: 4, fontSize: 13, color: "#1e293b", fontWeight: "600" },
+  label: { marginBottom: 6, color: "#475569", fontWeight: "600" },
+  input: {
+    borderWidth: 1,
+    borderColor: "#94a3b8",
+    borderRadius: 12,
+    padding: 14,
+    fontSize: 18,
+    marginBottom: 12,
+    backgroundColor: "#fff",
+  },
+  dateContainer: { alignItems: "center", marginVertical: 12 },
+  dateText: { fontSize: 18, color: "#2563eb", fontWeight: "600" },
+  actionsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 8,
+  },
+  navBtn: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: "#e2e8f0",
+    minWidth: 110,
+  },
+  navText: { textAlign: "center", fontWeight: "700", color: "#334155" },
+  nextButton: {
+    backgroundColor: "#2563eb",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    minWidth: 110,
+  },
+  nextButtonText: { color: "#fff", fontWeight: "700", textAlign: "center" },
+  saveButton: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    backgroundColor: "#2563eb",
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    minWidth: 140,
+    justifyContent: "center",
+  },
+  saveButtonText: { color: "#fff", fontWeight: "700" },
+  bonusButton: {
+    marginTop: 10,
+    backgroundColor: "#0ea5e9",
+    paddingVertical: 12,
+    borderRadius: 10,
+  },
+  bonusText: { color: "#fff", fontWeight: "700", textAlign: "center" },
+  summaryCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 16,
+    padding: 16,
+    marginTop: 16,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  summaryTitle: { fontSize: 18, fontWeight: "800", marginBottom: 10, color: "#0f172a" },
+  row: { flexDirection: "row", justifyContent: "space-between", marginBottom: 6 },
+  rowLabel: { color: "#475569", fontWeight: "600" },
+  rowValue: { color: "#111827", fontWeight: "700" },
+  exampleCard: {
+    backgroundColor: "#eef2ff",
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 14,
+  },
+  exampleTitle: { fontWeight: "800", color: "#3730a3", marginBottom: 6 },
+  exampleText: { color: "#312e81" },
+});

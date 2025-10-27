@@ -3,23 +3,35 @@ import React, { useEffect } from "react";
 import { View } from "react-native";
 import { Tabs, useNavigation } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Animated, { interpolate, Extrapolate, useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  interpolate,
+  Extrapolate,
+  useAnimatedStyle,
+} from "react-native-reanimated";
 
 import HeaderLogo from "@/components/HeaderLogo";
 import HeaderButtons from "@/app/detection/HeaderButtons";
 import { Palettes } from "@/constants/Colors";
 import { useColorScheme } from "@/components/useColorScheme";
-import { HideOnScrollProvider, useHideOnScroll } from "@/hooks/useHideOnScroll";
+import {
+  HideOnScrollProvider,
+  useHideOnScroll,
+} from "@/hooks/useHideOnScroll";
 
 function TabsInner() {
   const colorScheme = useColorScheme();
-  const theme = colorScheme && Palettes[colorScheme] ? Palettes[colorScheme] : Palettes.dark;
+  const theme =
+    colorScheme && Palettes[colorScheme]
+      ? Palettes[colorScheme]
+      : Palettes.dark;
   const navigation = useNavigation();
   const { scrollY } = useHideOnScroll();
 
-  const headerFade = useAnimatedStyle(() => {
+  // ✅ Animate entire header fade
+  const headerAnimatedStyle = useAnimatedStyle(() => {
     const opacity = interpolate(scrollY.value, [0, 120], [1, 0], Extrapolate.CLAMP);
-    return { opacity };
+    const translateY = interpolate(scrollY.value, [0, 120], [0, -40], Extrapolate.CLAMP);
+    return { opacity, transform: [{ translateY }] };
   });
 
   useEffect(() => {
@@ -35,56 +47,77 @@ function TabsInner() {
         headerShown: true,
         headerTitle: "",
         headerTintColor: theme.text,
-        headerStyle: { backgroundColor: theme.card },
         tabBarActiveTintColor: theme.tint,
         tabBarInactiveTintColor: theme.subtext,
         tabBarStyle: { backgroundColor: theme.card, height: 60 },
-        headerLeft: () => (
-          <Animated.View style={headerFade}>
+        header: () => (
+          <Animated.View
+            style={[
+              {
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                backgroundColor: theme.card,
+                borderBottomWidth: 0.4,
+                borderBottomColor: "#E5E7EB",
+              },
+              headerAnimatedStyle,
+            ]}
+          >
             <HeaderLogo />
+            <HeaderButtons />
           </Animated.View>
         ),
       }}
     >
       <Tabs.Screen
-        name="Home"
+        name="home"
         options={{
-          tabBarIcon: ({ color }) => <Ionicons name="home" size={22} color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="Detection"
-        options={{
-          tabBarIcon: ({ color }) => <Ionicons name="search" size={22} color={color} />,
-          headerRight: () => (
-            <Animated.View style={headerFade}>
-              <HeaderButtons />
-            </Animated.View>
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="home" size={22} color={color} />
           ),
         }}
       />
       <Tabs.Screen
-        name="Recipes"
+        name="detection"
         options={{
-          tabBarIcon: ({ color }) => <Ionicons name="book" size={22} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="search" size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
-        name="Storage"
+        name="recipes"
         options={{
-          tabBarIcon: ({ color }) => <Ionicons name="archive" size={22} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="book" size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
-        name="Notifications"
+        name="storage"
         options={{
-          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={22} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="archive" size={22} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
-        name="Blog"
+        name="notifications"
         options={{
-          tabBarIcon: ({ color }) => <Ionicons name="newspaper-outline" size={22} color={color} />,
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="notifications" size={22} color={color} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="blog"
+        options={{
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="newspaper-outline" size={22} color={color} />
+          ),
         }}
       />
     </Tabs>
@@ -100,4 +133,3 @@ export default function TabLayout() {
     </HideOnScrollProvider>
   );
 }
-

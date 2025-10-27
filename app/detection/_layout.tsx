@@ -1,3 +1,4 @@
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\detection\_layout.tsx
 import React from "react";
 import { View } from "react-native";
 import { Slot } from "expo-router";

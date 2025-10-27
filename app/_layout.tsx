@@ -1,3 +1,4 @@
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\_layout.tsx
 import React from "react";
 import { Slot } from "expo-router";
 import { ThemeProvider } from "@/context/ThemeContext";

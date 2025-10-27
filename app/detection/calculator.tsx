@@ -1,3 +1,4 @@
+//E:\Freshify\FreshiFy_Mobile_App_frontend\app\detection\calculator.tsx
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
